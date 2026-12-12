@@ -90,7 +90,7 @@ This is going to be something added from the `settings` page from inside the app
 | `NAMESPACE` | `autodidact` | No | Kubernetes namespace |
 | `DOCKER_REGISTRY` | - | No | Docker registry URL (e.g., ECR) |
 | `FLASK_IMAGE` | `autodidact_flask` | No | Docker image name |
-| `FLASK_VERSION` | `latest` | No | Docker image tag |
+| `IMAGE_TAG` | `latest` | No | Docker image tag (formerly `FLASK_VERSION`, which clashes with the `flask` CLI's `--version`) |
 | `FLASK_PORT` | `5000` | No | Container port |
 | `BIND_IP` | `0.0.0.0` | No | IP address to bind to |
 | `BIND_PORT` | `5000` | No | Port to bind to |
@@ -131,7 +131,7 @@ TRUST_PROXY_HEADERS=True
 NAMESPACE=autodidact
 DOCKER_REGISTRY=your-account.dkr.ecr.us-east-1.amazonaws.com
 FLASK_IMAGE=autodidact_flask
-FLASK_VERSION=latest
+IMAGE_TAG=latest
 POSTGRES_HOST=postgres
 REDIS_HOST=redis
 DEBUG=False

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block title %}Edit {{ deck.name }} | Quizzes | Educational Platform{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/quiz.css') }}">
+{% endblock %}
+
+{% block breadcrumb %}
+    <span><a href="{{ url_for('dashboard') }}">Dashboard</a></span>
+    <span><a href="{{ url_for('quiz.index') }}">Quizzes</a></span>
+    <span>Edit</span>
+{% endblock %}
+
+{% block page_title %}{{ deck.name }}{% endblock %}
+
+{% block content %}
+<div class="quiz-page quiz-edit">
+    <div class="quiz-edit-status">
+        <span class="quiz-badge {{ 'draft' if deck.is_draft }}">{{ 'Draft: only you can see it' if deck.is_draft else 'Published' }}</span>
+        {% if deck.lesson %}
+        <span class="quiz-meta">From <a href="{{ url_for('view_lesson', lesson_id=deck.lesson.id) }}">{{ deck.lesson.title }}</a></span>
+        {% endif %}
+        <span class="quiz-meta">{{ cards|length }} question{{ '' if cards|length == 1 else 's' }}</span>
+    </div>
+
+    <div class="quiz-edit-actions">
+        {% if cards %}
+        <form method="post" action="{{ url_for('quiz.start', slug=deck.slug) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="mode" value="buttons">
+            <button type="submit" class="btn btn-outline">Try it</button>
+        </form>
+        {% endif %}
+        {% if deck.is_draft %}
+        <form method="post" action="{{ url_for('quiz_authoring.publish', slug=deck.slug) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-primary" {{ 'disabled' if not cards }}>Publish</button>
+        </form>
+        <form method="post" action="{{ url_for('quiz_authoring.delete', slug=deck.slug) }}"
+              data-confirm="Delete this draft and all its questions?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-outline btn-danger">Delete draft</button>
+        </form>
+        {% endif %}
+    </div>
+
+    {% if deck.is_draft %}
+    <p class="quiz-intro">These were written by a model from the lesson. Check each one: is the marked
+        answer right, is exactly the right number of options correct, and would a student who did the
+        lesson be able to answer it? Fix or remove what isn't, then publish.</p>
+    {% endif %}
+
+    <form class="quiz-card quiz-edit-deck" method="post" action="{{ url_for('quiz_authoring.update_deck', slug=deck.slug) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Name <input type="text" name="name" value="{{ deck.name }}" maxlength="200" required></label>
+        <label>Description <textarea name="description" rows="2">{{ deck.description }}</textarea></label>
+        <button type="submit" class="btn btn-outline">Save details</button>
+    </form>
+
+    {% for card in cards %}
+    <div class="quiz-card quiz-edit-card" id="card-{{ card.id }}">
+        <form method="post" action="{{ url_for('quiz_authoring.update_card', slug=deck.slug, card_id=card.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="quiz-edit-card-head">
+                <span class="quiz-edit-num">{{ loop.index }}</span>
+                {% if answered.get(card.id) %}<span class="quiz-meta">answered {{ answered[card.id] }}×</span>{% endif %}
+            </div>
+            <label class="quiz-edit-label">Question
+                <textarea name="question" rows="2" required>{{ card.front }}</textarea>
+            </label>
+            <div class="quiz-edit-options">
+                {% for k in letters %}
+                <div class="quiz-edit-option">
+                    <label class="quiz-edit-correct" title="Correct answer">
+                        <input type="checkbox" name="correct" value="{{ k }}" {{ 'checked' if card.correct and k in card.correct }}>
+                        <span>{{ k }}</span>
+                    </label>
+                    <input type="text" name="choice_{{ k }}" value="{{ (card.choices or {}).get(k, '') }}" aria-label="Option {{ k }}" required>
+                </div>
+                {% endfor %}
+                <p class="quiz-meta">Tick the correct option(s). More than one makes it a "select all that apply" question.</p>
+            </div>
+            <label class="quiz-edit-label">Explanation (shown after answering)
+                <textarea name="explanation" rows="2">{{ card.explanation }}</textarea>
+            </label>
+            <div class="quiz-edit-card-actions">
+                <button type="submit" class="btn btn-primary btn-small">Save</button>
+                <button type="submit" class="btn btn-outline btn-small btn-danger"
+                        formaction="{{ url_for('quiz_authoring.remove_card', slug=deck.slug, card_id=card.id) }}"
+                        formnovalidate data-confirm="Remove this question?">Remove</button>
+            </div>
+        </form>
+    </div>
+    {% else %}
+    <div class="quiz-empty"><p>No questions yet.</p></div>
+    {% endfor %}
+
+    <form class="quiz-card quiz-edit-more" id="bottom" method="post" action="{{ url_for('quiz_authoring.generate_more', slug=deck.slug) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if deck.lesson %}
+        <label>Generate
+            <input type="number" name="count" value="{{ default_count }}" min="{{ min_count }}" max="{{ max_count }}">
+            more questions from the lesson
+        </label>
+        <button type="submit" class="btn btn-outline" data-busy="Generating… this can take up to a minute">Generate</button>
+        {% else %}
+        <p class="quiz-meta">This quiz isn't attached to a lesson, so new questions can't be generated for it.</p>
+        {% endif %}
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/quiz-edit.js') }}" defer></script>
+{% endblock %}

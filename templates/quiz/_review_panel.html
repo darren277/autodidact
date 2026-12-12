@@ -1,0 +1,30 @@
+{# Spaced-repetition review: how many cards are due, and start buttons. Needs css/quiz.css.
+   `review` is lib.quiz.schedule.summary(user). #}
+{% macro review_panel(review) %}
+<div class="quiz-review {{ 'is-due' if review.due else '' }}" id="review">
+    <div class="quiz-review-text">
+        <h3>Review</h3>
+        {% if review.due %}
+            <p><strong>{{ review.due }}</strong> card{{ '' if review.due == 1 else 's' }} due.
+               {% if review.due > 20 %}Each review deals the 20 most overdue.{% endif %}</p>
+        {% elif review.scheduled %}
+            <p>Nothing due right now.
+               {% if review.next_due_at %}Next card due {{ review.next_due_at.strftime('%b %d, %H:%M') }} UTC.{% endif %}</p>
+        {% else %}
+            <p>Cards you answer in any quiz come back here on a schedule: sooner if you missed them,
+               later each time you get them right.</p>
+        {% endif %}
+    </div>
+    {% if review.due %}
+    <div class="quiz-start">
+        {% for mode, label in {'buttons': 'Multiple choice', 'textbox': 'Type the answer'}.items() %}
+        <form method="post" action="{{ url_for('quiz.review_start') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="mode" value="{{ mode }}">
+            <button type="submit" class="btn {{ 'btn-primary' if loop.first else 'btn-outline' }}">{{ 'Review' if loop.first else label }}{% if loop.first %}: {{ label }}{% endif %}</button>
+        </form>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endmacro %}

@@ -241,13 +241,30 @@
                     </div>
                     
                     <div class="dashboard-card">
+                        <h3>Create Quiz</h3>
+                        <p class="lesson-quiz-meta">A model writes multiple-choice questions from this lesson into a
+                            draft that only you see. Review and edit them, then publish.</p>
+                        {% if user.has_api_key %}
+                        <form class="quiz-generate" method="post"
+                              action="{{ url_for('quiz_authoring.generate_for_lesson', lesson_id=lesson.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <select name="count" aria-label="Number of questions">
+                                {% for n in (5, 8, 10, 15) %}<option value="{{ n }}" {{ 'selected' if n == 8 }}>{{ n }} questions</option>{% endfor %}
+                            </select>
+                            <button type="submit" class="btn btn-primary" data-busy="Writing questions… up to a minute">
+                                <i class="icon-quiz"></i> Generate draft quiz
+                            </button>
+                        </form>
+                        {% else %}
+                        <p class="lesson-quiz-meta"><a href="{{ url_for('settings') }}">Add your OpenAI API key</a> to generate quizzes.</p>
+                        {% endif %}
+                    </div>
+
+                    <div class="dashboard-card">
                         <h3>Quick Actions</h3>
                         <div class="quick-actions">
                             <button type="button" class="btn btn-outline" id="publish-lesson">
                                 <i class="icon-publish"></i> Publish Lesson
-                            </button>
-                            <button type="button" class="btn btn-outline" id="create-quiz">
-                                <i class="icon-quiz"></i> Create Quiz
                             </button>
                             <button type="button" class="btn btn-outline" id="add-assignment">
                                 <i class="icon-assignment"></i> Add Assignment
@@ -433,6 +450,35 @@
             </div>
             {% endif %}
 
+            {% if lesson_decks %}
+            <div class="sidebar-card quiz-lesson-card">
+                <div class="card-header">
+                    <h3 class="sidebar-title">Quiz yourself</h3>
+                </div>
+                {% for deck in lesson_decks %}
+                {% set h = deck_history.get(deck.id) %}
+                <div class="lesson-quiz">
+                    <div class="lesson-quiz-name">{{ deck.name }}{% if deck.is_draft %} <span class="lesson-quiz-draft">Draft</span>{% endif %}</div>
+                    <div class="lesson-quiz-meta">
+                        {{ deck_counts.get(deck.id, 0) }} cards{% if h %} · {{ "%.0f"|format(h.accuracy * 100) }}% correct so far{% endif %}
+                    </div>
+                    {% if preview %}
+                    <p class="lesson-quiz-meta">Students can quiz themselves on this deck here.</p>
+                    {% elif deck_counts.get(deck.id) %}
+                    <form method="post" action="{{ url_for('quiz.start', slug=deck.slug) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="mode" value="buttons">
+                        <button type="submit" class="btn btn-primary btn-small">Start quiz</button>
+                    </form>
+                    {% endif %}
+                    {% if deck.id in editable_deck_ids %}
+                    <a class="lesson-quiz-edit" href="{{ url_for('quiz_authoring.edit', slug=deck.slug) }}">{{ 'Review draft' if deck.is_draft else 'Edit questions' }}</a>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
             <div class="sidebar-card chat-card">
                 <div class="card-header">
                     <h3 class="sidebar-title">Learning Assistant</h3>
@@ -475,6 +521,7 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/view-lesson.js') }}"></script>
+<script src="{{ url_for('static', filename='js/quiz-edit.js') }}" defer></script>
 <script type="module" src="https://cdn.jsdelivr.net/npm/zero-md@3?register"></script>
 
 <script>

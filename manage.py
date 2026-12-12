@@ -2,13 +2,14 @@
 """
 Database management script for the autodidact application.
 """
+import os
 import sys
 
 import psycopg2
 from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
 from flask import Flask
 from database import db
-from models.lessons import Lesson, Module, Course, Notes, Quiz, Media, Chat, Message
+from models.lessons import Lesson, Module, Course, Notes, Media, Chat, Message
 from models.user import User, CalendarEvent
 from settings import POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASS, POSTGRES_DB, MASTER_ENCRYPTION_KEY, DATABASE_URI
 
@@ -17,6 +18,24 @@ app.config['SQLALCHEMY_DATABASE_URI'] = DATABASE_URI
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db.init_app(app)
+
+import models.lessons  # noqa: E402,F401  (every table, for migrations)
+import models.quiz  # noqa: E402,F401
+import models.user  # noqa: E402,F401
+from flask_migrate import Migrate  # noqa: E402
+Migrate(app, db, directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations"))
+
+
+def upgrade_db():
+    """Apply schema migrations (adopting a pre-migrations database first if needed)."""
+    from utils.db_migrations import SchemaDriftError, upgrade_database
+    with app.app_context():
+        try:
+            upgrade_database()
+        except SchemaDriftError as e:
+            print(f"ERROR: {e}")
+            sys.exit(1)
+    print("Database schema is up to date.")
 
 def create_database():
     """Create the database if it doesn't already exist"""
@@ -50,20 +69,28 @@ def create_database():
         print(f"Error creating database: {e}")
         sys.exit(1)
 
-#@app.cli.command()
-def create_tables():
-    """Create all database tables."""
+def import_decks(folder=None):
+    """Upsert quiz decks from JSON files (default: decks/). See lib/quiz/decks.py."""
+    from pathlib import Path
+    from lib.quiz.decks import import_decks as _import
+    folder = Path(folder or os.path.join(os.path.dirname(os.path.abspath(__file__)), "decks"))
+    if not folder.is_dir():
+        print(f"No such folder: {folder}")
+        sys.exit(1)
     with app.app_context():
-        db.create_all()
-    print("All tables created successfully!")
+        if 'deck' not in db.inspect(db.engine).get_table_names():
+            print("The quiz tables don't exist yet. Run `python manage.py upgrade_db` first.")
+            sys.exit(1)
+        for r in _import(folder):
+            extra = f", {r.duplicates} duplicate fronts skipped" if r.duplicates else ""
+            print(f"{r.slug}: {r.added} added, {r.updated} updated, {r.retired} retired{extra}")
+            for w in r.warnings:
+                print(f"  warning: {w} (left unattached)")
 
-#@app.cli.command()
-def create_user_progress_table():
-    """Create the UserProgress table specifically."""
-    from models.lessons import UserProgress
-    with app.app_context():
-        UserProgress.__table__.create(db.engine, checkfirst=True)
-    print("UserProgress table created successfully!")
+
+def create_tables():
+    """Kept for existing scripts and the Makefile: the schema now comes from migrations."""
+    upgrade_db()
 
 def drop_tables():
     """Drop all database tables."""
@@ -86,19 +113,10 @@ def drop_tables():
             try:
                 print("Trying alternative drop method...")
                 
-                # Drop tables in dependency order (children first, then parents)
-                tables_to_drop = [
-                    'message',           # Depends on chat
-                    'chat',              # Depends on user, lesson
-                    'user_progress',     # Depends on user, lesson
-                    'notes',             # Depends on user, lesson
-                    'quiz',              # Depends on lesson
-                    'media',             # Depends on lesson
-                    'lesson',            # Depends on module
-                    'module',            # Depends on course
-                    'course',            # No dependencies
-                    'user'               # No dependencies
-                ]
+                # Children before parents, plus Alembic's version table (so upgrade_db starts over)
+                # and the retired legacy `quiz` table, in case this database predates migration 0003.
+                tables_to_drop = [t.name for t in reversed(db.metadata.sorted_tables)]
+                tables_to_drop += ['quiz', 'alembic_version']
                 
                 for table in tables_to_drop:
                     try:
@@ -333,11 +351,8 @@ def migrate_chat_history():
             raise
 
 def create_chat_tables():
-    """Create the Chat and Message tables specifically."""
-    with app.app_context():
-        Chat.__table__.create(db.engine, checkfirst=True)
-        Message.__table__.create(db.engine, checkfirst=True)
-    print("Chat and Message tables created successfully!")
+    """Kept for existing scripts: the schema now comes from migrations."""
+    upgrade_db()
 
 def show_tables():
     """Show all tables and their contents."""
@@ -388,8 +403,8 @@ if __name__ == '__main__':
     if len(sys.argv) < 2:
         print("Usage: python manage.py <command>")
         print("Commands:")
-        print("  create_tables - Create all database tables")
-        print("  create_chat_tables - Create Chat and Message tables specifically")
+        print("  upgrade_db - Apply schema migrations (create_tables is an alias)")
+        print("  import_decks [folder] - Import quiz decks from JSON files (default: decks/)")
         print("  drop_tables - Drop all database tables")
         print("  seed_data - Seed database with example data")
         print("  show_tables - Show all tables and their contents")
@@ -400,12 +415,10 @@ if __name__ == '__main__':
     
     if command == 'create_database':
         create_database()
-    elif command == 'create_tables':
-        create_tables()
-        create_user_progress_table()
-        create_chat_tables()
-    elif command == 'create_chat_tables':
-        create_chat_tables()
+    elif command in ('upgrade_db', 'create_tables', 'create_chat_tables'):
+        upgrade_db()
+    elif command == 'import_decks':
+        import_decks(sys.argv[2] if len(sys.argv) > 2 else None)
     elif command == 'drop_tables':
         drop_tables()
     elif command == 'seed_data':

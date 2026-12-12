@@ -20,14 +20,16 @@ def app():
     from manage import create_database
     create_database()
 
+    import sqlalchemy as sa
+    from flask_migrate import upgrade
     from main import app as flask_app
     from database import db
-    import models.user  # noqa: F401  (register tables)
-    import models.lessons  # noqa: F401
     flask_app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
     with flask_app.app_context():
-        db.drop_all()
-        db.create_all()
+        # Build the schema from the migrations (not create_all), so they're tested too.
+        db.session.execute(sa.text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+        db.session.commit()
+        upgrade()
     return flask_app
 
 
@@ -42,7 +44,7 @@ def clean_db(app):
     import sqlalchemy as sa
     from database import db
     with app.app_context():
-        tables = ", ".join(f'"{t.name}"' for t in db.metadata.sorted_tables)
+        tables = ", ".join(f'"{t.name}"' for t in db.metadata.sorted_tables)  # not alembic_version
         db.session.execute(sa.text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
         db.session.commit()
     yield

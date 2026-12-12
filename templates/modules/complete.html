@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "quiz/_deck_card.html" import deck_card %}
+
+{% block title %}{{ module.title }}: wrap-up | Educational Platform{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/quiz.css') }}">
+{% endblock %}
+
+{% block breadcrumb %}
+    <span><a href="{{ url_for('list_modules') }}">Modules</a></span>
+    <span><a href="{{ url_for('module', module_id=module.id) }}">{{ module.title }}</a></span>
+    <span>Wrap-up</span>
+{% endblock %}
+
+{% block page_title %}{{ module.title }}{% endblock %}
+
+{% block content %}
+<div class="quiz-page module-complete">
+    {% set total = lessons|length %}
+    {% set done = done_ids|length %}
+    <div class="quiz-card">
+        {% if total and done == total %}
+            <h2>Module complete</h2>
+            <p>You've finished all {{ total }} lessons. Quiz yourself below to check what stuck.</p>
+        {% else %}
+            <h2>Almost there</h2>
+            <p>{{ done }} of {{ total }} lessons marked complete. You can take the quiz now or finish these first:</p>
+        {% endif %}
+        <div class="quiz-bar" title="Lessons complete">
+            <div class="quiz-bar-fill" style="width: {{ (100 * done / total)|round|int if total else 0 }}%"></div>
+        </div>
+        <ul class="module-lessons">
+            {% for lesson in lessons %}
+            <li class="{{ 'done' if lesson.id in done_ids else 'todo' }}">
+                <span class="mark" aria-hidden="true">{{ '✓' if lesson.id in done_ids else '○' }}</span>
+                <a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a>
+                {% if lesson.id not in done_ids %}<span class="quiz-meta">not complete</span>{% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <h2 id="quiz">Quiz</h2>
+    {% if decks %}
+    <div class="quiz-decks">
+        {% for deck in decks %}{{ deck_card(deck, counts.get(deck.id), history.get(deck.id)) }}{% endfor %}
+    </div>
+    {% else %}
+    <div class="quiz-empty">
+        <p>There's no quiz for this module yet.</p>
+        {% if user and user.mode == 'teacher' %}
+        <p class="quiz-meta">Add a deck file with <code>"module": "{{ module.title }}"</code> to <code>decks/</code>
+           and run <code>python manage.py import_decks</code> (docs/QUIZZES.md).</p>
+        {% endif %}
+        <a class="btn btn-outline" href="{{ url_for('quiz.index') }}">Browse all quizzes</a>
+    </div>
+    {% endif %}
+
+    <p class="quiz-back"><a href="{{ url_for('module', module_id=module.id) }}">← Back to {{ module.title }}</a></p>
+</div>
+{% endblock %}

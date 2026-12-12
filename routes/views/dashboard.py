@@ -77,6 +77,12 @@ def dashboard_route():
 
                 dashboard_data['achievements']['modules_completed'] = len(completed_modules)
 
+                # Quizzes passed: distinct decks this user has finished at least once
+                from routes.quiz import decks_completed
+                dashboard_data['achievements']['quizzes_passed'] = decks_completed(user_obj)
+                from lib.quiz.schedule import due_count
+                dashboard_data['cards_due'] = due_count(user_obj)
+
                 # Get recent activity (last 10 progress updates)
                 recent_activity = UserProgress.query.filter_by(
                     user_id=user_obj.id
@@ -126,7 +132,8 @@ def dashboard_route():
         'progress_summary': dashboard_data['progress_summary'],
         'next_session': dashboard_data['next_session'],
         'achievements': dashboard_data['achievements'],
-        'recent_activity': dashboard_data['recent_activity']
+        'recent_activity': dashboard_data['recent_activity'],
+        'cards_due': dashboard_data.get('cards_due', 0),
     }
 
     print("=== TEMPLATE VARS ===")

@@ -1,0 +1,17 @@
+{
+  "name": "Python Types",
+  "description": "Name the type of each value.",
+  "module": "Python Basics",
+  "lesson": "Variables and Data Types",
+  "cards": {
+    "What is the type of 42?": "int",
+    "What is the type of 3.14?": "float",
+    "What is the type of '42'?": "str",
+    "What is the type of True?": "bool",
+    "What is the type of None?": "NoneType",
+    "What is the type of [1, 2, 3]?": "list",
+    "What is the type of (1, 2)?": "tuple",
+    "What is the type of {'a': 1}?": "dict",
+    "What is the type of {1, 2}?": "set"
+  }
+}

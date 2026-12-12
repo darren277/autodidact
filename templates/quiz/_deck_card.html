@@ -1,0 +1,33 @@
+{# A deck with its size, the user's history, and start buttons. Needs css/quiz.css. #}
+{% macro deck_card(deck, count, h=None, show_description=True, edit_url=None) %}
+<div class="quiz-deck-card">
+    <div class="quiz-deck-head">
+        <h3>{{ deck.name }}</h3>
+        <span>
+            {% if deck.is_draft %}<span class="quiz-badge draft">Draft</span>{% endif %}
+            <span class="quiz-badge">{{ 'Questions' if deck.kind == 'questions' else 'Prompt / answer' }}</span>
+        </span>
+    </div>
+    {% if show_description and deck.description %}<p class="quiz-description">{{ deck.description }}</p>{% endif %}
+    <p class="quiz-meta">
+        {{ count or 0 }} cards ·
+        {% if h %}
+            {{ "%.0f"|format(h.accuracy * 100) }}% of {{ h.answers }} answers correct{% if h.finished %}, finished {{ h.finished }}×{% endif %}, last {{ h.last.strftime('%b %d') }}
+        {% else %}
+            not tried yet
+        {% endif %}
+    </p>
+    {% if count %}
+    <div class="quiz-start">
+        {% for mode, label in {'buttons': 'Multiple choice', 'textbox': 'Type the answer'}.items() %}
+        <form method="post" action="{{ url_for('quiz.start', slug=deck.slug) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="mode" value="{{ mode }}">
+            <button type="submit" class="btn {{ 'btn-primary' if loop.first else 'btn-outline' }}">{{ label }}</button>
+        </form>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% if edit_url %}<p class="quiz-edit-link"><a href="{{ edit_url }}">{{ 'Review draft' if deck.is_draft else 'Edit questions' }}</a></p>{% endif %}
+</div>
+{% endmacro %}

@@ -2,6 +2,8 @@
 from flask import Flask, request, Response, render_template, jsonify, session, redirect, url_for, flash
 from flask_sse import sse
 
+import os
+
 import redis
 
 from routes.api.courses import courses_route, course_route
@@ -51,6 +53,14 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 # Initialize the database with the app
 db.init_app(app)
 
+# Schema migrations (Flask-Migrate / Alembic): `flask --app main db upgrade`, see docs/SETUP.md.
+# The models are imported here so autogenerate sees every table.
+import models.lessons  # noqa: E402,F401
+import models.quiz  # noqa: E402,F401
+import models.user  # noqa: E402,F401
+from flask_migrate import Migrate  # noqa: E402
+migrate = Migrate(app, db, directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations"))
+
 csrf = CSRFProtect(app)
 
 app.secret_key = APP_SECRET_KEY
@@ -65,6 +75,12 @@ if ENABLE_CORS:
 app.config["REDIS_URL"] = REDIS_URL
 
 r = redis.StrictRedis(host=REDIS_HOST, port=REDIS_PORT, db=0)
+app.extensions['redis'] = r  # for blueprints (e.g. quiz runs)
+
+from routes.quiz import bp as quiz_bp  # noqa: E402
+app.register_blueprint(quiz_bp)
+from routes.quiz_authoring import bp as quiz_authoring_bp  # noqa: E402
+app.register_blueprint(quiz_authoring_bp)
 
 #app.register_blueprint(sse, url_prefix='/stream')
 
@@ -285,11 +301,8 @@ def view_module(module_id):
 
 @app.route('/module_complete/<module_id>')
 def module_complete(module_id):
-    from models.lessons import Module
-    module = Module.query.get(module_id)
-    if not module:
-        return jsonify({"error": "Module not found"}), 404
-    return render_template('modules/complete.html', module=module)
+    from routes.views.modules import module_complete_route
+    return module_complete_route(module_id)
 
 @app.route('/lo_chat')
 def lo_chat_endpoint():

@@ -1,9 +1,12 @@
 {% extends "base.html" %}
+{% from "quiz/_deck_card.html" import deck_card %}
+{% from "quiz/_review_panel.html" import review_panel %}
 
 {% block title %}Practice | Educational Platform{% endblock %}
 
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/practice.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/quiz.css') }}">
 {% endblock %}
 
 {% block breadcrumb %}
@@ -43,6 +46,23 @@
         Work through these without looking back at the lesson first. Trying to recall an answer
         before checking it is one of the most effective ways to make it stick.
     </p>
+
+    {% if review.due %}
+    <div class="quiz-page practice-quizzes">{{ review_panel(review) }}</div>
+    {% endif %}
+
+    {% if decks %}
+    <div class="quiz-page practice-quizzes">
+        <h2>Quiz yourself</h2>
+        {% if decks_are_suggestions %}
+            <p class="practice-note">Decks for the lessons you study will show up here first. Meanwhile:</p>
+        {% endif %}
+        <div class="quiz-decks">
+            {% for deck in decks %}{{ deck_card(deck, deck_counts.get(deck.id), deck_history.get(deck.id), show_description=False) }}{% endfor %}
+        </div>
+        <p class="quiz-back"><a href="{{ url_for('quiz.index') }}">All quizzes →</a></p>
+    </div>
+    {% endif %}
 
     {% if studied %}
         <h2>From lessons you've studied</h2>

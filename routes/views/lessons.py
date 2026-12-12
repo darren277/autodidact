@@ -70,6 +70,11 @@ def _render_lesson(lesson, preview=False):
     if preview:
         user_data['mode'] = 'student'  # show exactly what a student sees
 
+    from routes.quiz import card_counts, deck_history, decks_for
+    from routes.quiz_authoring import can_edit
+    lesson_decks = decks_for(user, lesson_ids=[lesson.id])
+    deck_ids = [d.id for d in lesson_decks]
+
     prev_lesson, next_lesson = _neighbours(lesson)
     return render_template(
         'lessons/view.html',
@@ -81,6 +86,10 @@ def _render_lesson(lesson, preview=False):
         audio_notes=_audio_notes(lesson.id),
         user=user_data,
         preview=preview,
+        lesson_decks=lesson_decks,
+        deck_counts=card_counts(deck_ids),
+        deck_history=deck_history(user, deck_ids) if not preview else {},
+        editable_deck_ids={d.id for d in lesson_decks if can_edit(d, user, user_data.get('mode'))},
     )
 
 

@@ -19,8 +19,11 @@ COPY ./routes ./routes
 COPY ./utils ./utils
 COPY ./static ./static
 COPY ./templates ./templates
+COPY ./migrations ./migrations
+COPY ./decks ./decks
 COPY ./settings.py ./database.py ./manage.py ./logger.py ./main.py ./wsgi.py ./
 
 EXPOSE 5000
 
-CMD ["gunicorn", "-b", "0.0.0.0:5000", "wsgi:app"]
+# Model calls (quiz generation, long assistant answers) can outlast gunicorn's default 30 s timeout.
+CMD ["gunicorn", "-b", "0.0.0.0:5000", "--timeout", "120", "wsgi:app"]

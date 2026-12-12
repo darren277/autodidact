@@ -57,7 +57,7 @@ Create a production `.env` file with the following variables:
 NAMESPACE=autodidact
 DOCKER_REGISTRY=your-account.dkr.ecr.us-east-1.amazonaws.com
 FLASK_IMAGE=autodidact_flask
-FLASK_VERSION=latest
+IMAGE_TAG=latest
 FLASK_PORT=5000
 
 # Database Configuration
@@ -329,7 +329,7 @@ For simpler deployments, use Docker Compose:
 
 2. **Run Migrations**
    ```bash
-   python manage.py create_tables
+   python manage.py upgrade_db
    ```
 
 3. **Seed Data (Optional)**

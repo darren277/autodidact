@@ -37,6 +37,8 @@ services:
     ports:
       - "5055:5000"
     env_file: .env
+    # Apply schema migrations, then serve.
+    command: sh -c "python manage.py upgrade_db && exec gunicorn -b 0.0.0.0:5000 --timeout 120 wsgi:app"
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
