@@ -19,6 +19,16 @@ Multi-answer questions: select every correct option, then submit (or press Enter
 A missed card stays in the deck and gets an extra copy, so it has to be answered
 correctly twice. At the end you get your score and the cards worth another look.
 
+Decks attached to a module or lesson (see below) also show up where you'd want them:
+
+- **End of a module**: "Take Quiz" on the module page and "Finish & Take Quiz" after
+  its last lesson both go to the wrap-up page (`/module_complete/<id>`): your lesson
+  progress, plus every deck attached to the module or any of its lessons.
+- **Lesson page**: a "Quiz yourself" card in the sidebar for decks attached to that lesson.
+- **Practice**: decks for the lessons you've started (and their modules) come first;
+  until you've started any, it suggests a few shared decks.
+- **Dashboard**: "Quizzes passed" counts the decks you've finished at least once.
+
 ## Deck files
 
 One JSON file per deck in `decks/`; the file name is the deck's slug.
@@ -43,10 +53,21 @@ Questions with their own options (more than one letter in `correct` makes it mul
 The legacy capitalised keys (`Question`, `Answers`, `Letter`, `Answer`, `Correct`,
 `Explanation`) load as-is, so old question dumps can be dropped in unchanged.
 
+Attach a deck by title with optional `"module"` and `"lesson"` keys (case-insensitive):
+
+```json
+{"name": "Python Types", "module": "Python Basics", "lesson": "Variables and Data Types", "cards": {...}}
+```
+
+A lesson implies its module. If two modules have a lesson with the same title, give the
+module too. A title that matches nothing, or more than one thing, leaves the deck
+unattached and `import_decks` prints a warning. Attachment is re-read on every import,
+so removing the keys detaches the deck.
+
 ## Importing
 
 ```bash
-uv run python manage.py upgrade_db          # once: creates the quiz tables
+uv run python manage.py upgrade_db          # creates/updates the quiz tables
 uv run python manage.py import_decks        # or: import_decks path/to/folder
 ```
 
@@ -97,5 +118,6 @@ a busy lock, or a finished run; `404` for someone else's run.
 
 Deleting a deck deletes its cards, attempts and answers.
 
-The older `quiz` table (a single text field per lesson) is untouched for now; it goes
-when the quiz pages replace it.
+The older placeholder `quiz` table (a single text field per lesson, never written by the
+app) is dropped by migration 0003. If yours somehow has rows, `upgrade_db` stops with a
+message instead of dropping them: export or `DELETE FROM quiz;` and run it again.
