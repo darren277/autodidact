@@ -354,22 +354,6 @@ class Media(db.Model):
             return []
 
 
-class Quiz(db.Model):
-    # Quizzes have a one to one relationship with a lesson
-    id = db.Column(db.Integer, primary_key=True)
-    content = db.Column(db.Text)
-    lesson_id = db.Column(db.Integer, db.ForeignKey('lesson.id'))
-
-    def __repr__(self):
-        return f"Quiz('{self.content}')"
-
-    def json(self):
-        return {
-            'id': self.id,
-            'content': self.content,
-            'lesson_id': self.lesson_id
-        }
-
 
 class UserProgress(db.Model):
     # Tracks user progress on individual lessons
