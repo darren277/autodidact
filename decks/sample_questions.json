@@ -1,0 +1,82 @@
+{
+  "name": "Sample Questions",
+  "description": "Question-format deck: own options, single and multiple correct answers, explanations.",
+  "cards": [
+    {
+      "question": "Which of the following describes a named set of AWS resources in the same geographical area?",
+      "answers": [
+        {
+          "letter": "A",
+          "answer": "Endpoint"
+        },
+        {
+          "letter": "B",
+          "answer": "Collection"
+        },
+        {
+          "letter": "C",
+          "answer": "Fleet"
+        },
+        {
+          "letter": "D",
+          "answer": "Region"
+        }
+      ],
+      "correct": [
+        "D"
+      ],
+      "explanation": "A region is a named set of AWS resources in the same geographical area."
+    },
+    {
+      "question": "Which of these are HTTP methods? (Select all that apply.)",
+      "answers": [
+        {
+          "letter": "A",
+          "answer": "GET"
+        },
+        {
+          "letter": "B",
+          "answer": "FETCH"
+        },
+        {
+          "letter": "C",
+          "answer": "PATCH"
+        },
+        {
+          "letter": "D",
+          "answer": "SEND"
+        }
+      ],
+      "correct": [
+        "A",
+        "C"
+      ],
+      "explanation": "GET and PATCH are standard methods; FETCH and SEND are not."
+    },
+    {
+      "question": "In Flask, which folder holds Jinja templates by default?",
+      "answers": [
+        {
+          "letter": "A",
+          "answer": "static"
+        },
+        {
+          "letter": "B",
+          "answer": "views"
+        },
+        {
+          "letter": "C",
+          "answer": "templates"
+        },
+        {
+          "letter": "D",
+          "answer": "html"
+        }
+      ],
+      "correct": [
+        "C"
+      ],
+      "explanation": ""
+    }
+  ]
+}
