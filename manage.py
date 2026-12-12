@@ -9,7 +9,7 @@ import psycopg2
 from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
 from flask import Flask
 from database import db
-from models.lessons import Lesson, Module, Course, Notes, Quiz, Media, Chat, Message
+from models.lessons import Lesson, Module, Course, Notes, Media, Chat, Message
 from models.user import User, CalendarEvent
 from settings import POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASS, POSTGRES_DB, MASTER_ENCRYPTION_KEY, DATABASE_URI
 
@@ -84,6 +84,8 @@ def import_decks(folder=None):
         for r in _import(folder):
             extra = f", {r.duplicates} duplicate fronts skipped" if r.duplicates else ""
             print(f"{r.slug}: {r.added} added, {r.updated} updated, {r.retired} retired{extra}")
+            for w in r.warnings:
+                print(f"  warning: {w} (left unattached)")
 
 
 def create_tables():
@@ -111,19 +113,10 @@ def drop_tables():
             try:
                 print("Trying alternative drop method...")
                 
-                # Drop tables in dependency order (children first, then parents)
-                tables_to_drop = [
-                    'message',           # Depends on chat
-                    'chat',              # Depends on user, lesson
-                    'user_progress',     # Depends on user, lesson
-                    'notes',             # Depends on user, lesson
-                    'quiz',              # Depends on lesson
-                    'media',             # Depends on lesson
-                    'lesson',            # Depends on module
-                    'module',            # Depends on course
-                    'course',            # No dependencies
-                    'user'               # No dependencies
-                ]
+                # Children before parents, plus Alembic's version table (so upgrade_db starts over)
+                # and the retired legacy `quiz` table, in case this database predates migration 0003.
+                tables_to_drop = [t.name for t in reversed(db.metadata.sorted_tables)]
+                tables_to_drop += ['quiz', 'alembic_version']
                 
                 for table in tables_to_drop:
                     try:
