@@ -110,36 +110,47 @@
                     </button>
                     <div id="apiKeyStatus" class="api-key-status {% if user.has_api_key %}set{% else %}not-set{% endif %}">
                         {% if user.has_api_key %}
-                            ✓ API Key is set
+                            ✓ API Key is set (leave the field blank to keep it)
                         {% else %}
                             ⚠ No API Key configured
                         {% endif %}
                     </div>
+                    <button type="button" id="clearApiKeyBtn" {% if not user.has_api_key %}style="display:none;"{% endif %}>Remove API Key</button>
                 </div>
 
                 <!-- Google Calendar Sync Section -->
                 <div class="form-group">
                     <label>Google Calendar Sync</label>
-                    <div id="googleCalendarStatus" class="api-key-status {% if user.google_calendar_id %}set{% else %}not-set{% endif %}">
-                        {% if user.google_calendar_id %}
-                            ✓ Connected to Google Calendar<br>
-                            <span style="font-size:12px;">Calendar ID: <code id="calendarIdDisplay">{{ user.google_calendar_id }}</code></span>
+                    {% with messages = get_flashed_messages(with_categories=true) %}
+                        {% for category, message in messages %}
+                            <div class="api-key-status {{ 'set' if category == 'success' else 'not-set' }}">{{ message }}</div>
+                        {% endfor %}
+                    {% endwith %}
+                    <div id="googleCalendarStatus" class="api-key-status {% if user.google_connected %}set{% else %}not-set{% endif %}">
+                        {% if user.google_connected %}
+                            ✓ Connected{% if user.google_email %} as {{ user.google_email }}{% endif %}
+                        {% elif not user.google_configured %}
+                            ⚠ Google isn't configured on this server (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).
                         {% else %}
-                            ⚠ Not connected to Google Calendar
+                            ⚠ Not connected. Events are only kept in Autodidact.
                         {% endif %}
                     </div>
-                    <button type="button" id="connectGoogleCalendarBtn" {% if user.google_calendar_id %}style="display:none;"{% endif %}>Connect Google Calendar</button>
-                    <button type="button" id="resetGoogleCalendarBtn" {% if not user.google_calendar_id %}style="display:none;"{% endif %}>Disconnect Google Calendar</button>
-                    <div style="margin-top:10px;">
-                        <label for="googleCalendarDropdown">Select Google Calendar</label>
-                        <select id="googleCalendarDropdown" name="google_calendar_id">
-                            <option value="">-- Select a calendar --</option>
-                        </select>
-                        <button type="button" id="refreshCalendarsBtn">Refresh List</button>
-                        <div class="form-help">
-                            Choose which Google Calendar to sync with.
+                    {% if user.google_connected %}
+                        <button type="button" id="disconnectGoogleCalendarBtn">Disconnect Google Calendar</button>
+                        <div style="margin-top:10px;">
+                            <label for="googleCalendarDropdown">Calendar to sync with</label>
+                            <select id="googleCalendarDropdown" name="google_calendar_id" data-current="{{ user.google_calendar_id or '' }}">
+                                <option value="">Loading calendars...</option>
+                            </select>
+                            <button type="button" id="refreshCalendarsBtn">Refresh List</button>
+                            <div class="form-help">
+                                "Autodidact Events" is created for you; you can pick any calendar you own instead.
+                            </div>
                         </div>
-                    </div>
+                    {% elif user.google_configured %}
+                        <a class="google-btn" id="connectGoogleCalendarBtn" href="{{ url_for('google_calendar_connect') }}">Connect Google Calendar</a>
+                        <div class="form-help">Google will ask you to allow Autodidact to manage its own calendar and the events on calendars you own.</div>
+                    {% endif %}
                 </div>
 
                 <button type="submit" class="save-btn">Save Settings</button>
@@ -157,134 +168,82 @@
             }
         }
         
-        function populateGoogleCalendars(selectedId) {
-            fetch('/api/google_calendars')
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        const dropdown = document.getElementById('googleCalendarDropdown');
-                        dropdown.innerHTML = '<option value="">-- Select a calendar --</option>';
-                        data.calendars.forEach(cal => {
-                            const opt = document.createElement('option');
-                            opt.value = cal.id;
-                            opt.textContent = cal.summary;
-                            if (selectedId && cal.id === selectedId) {
-                                opt.selected = true;
-                            }
-                            dropdown.appendChild(opt);
-                        });
-                    } else {
-                        alert('Error fetching calendars: ' + (data.error || 'Unknown error'));
-                    }
-                })
-                .catch(error => {
-                    alert('Error fetching calendars: ' + error);
-                });
+        const csrfToken = () => document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+
+        function postSettings(body) {
+            return fetch('{{ url_for("settings") }}', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken()},
+                body: JSON.stringify(body)
+            }).then(r => r.json());
         }
 
-        document.getElementById('refreshCalendarsBtn').addEventListener('click', function() {
-            populateGoogleCalendars();
-        });
+        function setApiKeyStatus(hasKey) {
+            const statusDiv = document.getElementById('apiKeyStatus');
+            statusDiv.className = 'api-key-status ' + (hasKey ? 'set' : 'not-set');
+            statusDiv.textContent = hasKey ? '✓ API Key is set (leave the field blank to keep it)' : '⚠ No API Key configured';
+            document.getElementById('clearApiKeyBtn').style.display = hasKey ? '' : 'none';
+        }
 
-        document.addEventListener('DOMContentLoaded', function() {
-            const currentId = document.getElementById('calendarIdDisplay')?.textContent || '';
-            populateGoogleCalendars(currentId);
-        });
+        const dropdown = document.getElementById('googleCalendarDropdown');
+
+        function populateGoogleCalendars() {
+            if (!dropdown) return;  // not connected
+            fetch('/api/google_calendars')
+                .then(r => r.json())
+                .then(data => {
+                    dropdown.innerHTML = '';
+                    if (!data.connected) {
+                        dropdown.innerHTML = '<option value="">Not connected</option>';
+                        document.getElementById('googleCalendarStatus').textContent = '⚠ ' + data.error;
+                        return;
+                    }
+                    const current = dropdown.dataset.current;
+                    data.calendars.forEach(cal => {
+                        const option = document.createElement('option');
+                        option.value = cal.id;
+                        option.textContent = cal.summary + (cal.primary ? ' (primary)' : '');
+                        option.selected = cal.id === current;
+                        dropdown.appendChild(option);
+                    });
+                })
+                .catch(() => { dropdown.innerHTML = '<option value="">Could not load calendars</option>'; });
+        }
+
+        document.addEventListener('DOMContentLoaded', populateGoogleCalendars);
+        document.getElementById('refreshCalendarsBtn')?.addEventListener('click', populateGoogleCalendars);
 
         document.getElementById('settingsForm').addEventListener('submit', function(e) {
             e.preventDefault();
-            const formData = new FormData(this);
-            const apiKey = formData.get('openai_api_key');
-            const calendarId = document.getElementById('googleCalendarDropdown').value;
-            fetch('{{ url_for("settings") }}', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                },
-                body: JSON.stringify({
-                    openai_api_key: apiKey,
-                    google_calendar_id: calendarId
-                })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    // Update the status indicator
-                    const statusDiv = document.getElementById('apiKeyStatus');
-                    if (apiKey && apiKey.trim()) {
-                        statusDiv.className = 'api-key-status set';
-                        statusDiv.textContent = '✓ API Key is set';
+            const apiKey = new FormData(this).get('openai_api_key');
+            postSettings({openai_api_key: apiKey, google_calendar_id: dropdown ? dropdown.value : ''})
+                .then(data => {
+                    if (data.success) {
+                        setApiKeyStatus(data.has_api_key);
+                        document.getElementById('openai_api_key').value = '';
+                        if (dropdown) dropdown.dataset.current = dropdown.value;
+                        alert('Settings saved successfully!');
                     } else {
-                        statusDiv.className = 'api-key-status not-set';
-                        statusDiv.textContent = '⚠ No API Key configured';
+                        alert('Error saving settings: ' + (data.error || 'Unknown error'));
                     }
-                    // Show success message
-                    alert('Settings saved successfully!');
-                } else {
-                    alert('Error saving settings: ' + (data.error || 'Unknown error'));
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('Error saving settings. Please try again.');
+                })
+                .catch(() => alert('Error saving settings. Please try again.'));
+        });
+
+        document.getElementById('clearApiKeyBtn').addEventListener('click', function() {
+            if (!confirm('Remove your stored OpenAI API key?')) return;
+            postSettings({clear_api_key: true}).then(data => {
+                if (data.success) setApiKeyStatus(false);
+                else alert('Error: ' + (data.error || 'Unknown error'));
             });
         });
 
-        // Google Calendar Connect/Reset
-        document.getElementById('connectGoogleCalendarBtn').addEventListener('click', function() {
-            fetch('{{ url_for("settings") }}', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                },
-                body: JSON.stringify({ google_action: 'connect_google_calendar' })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    const statusDiv = document.getElementById('googleCalendarStatus');
-                    statusDiv.className = 'api-key-status set';
-                    statusDiv.innerHTML = '✓ Connected to Google Calendar<br><span style="font-size:12px;">Calendar ID: <code id="calendarIdDisplay">' + data.google_calendar_id + '</code></span>';
-                    document.getElementById('connectGoogleCalendarBtn').style.display = 'none';
-                    document.getElementById('resetGoogleCalendarBtn').style.display = '';
-                    alert('Google Calendar connected!');
-                } else {
-                    alert('Error: ' + (data.error || 'Unknown error'));
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('Error connecting Google Calendar.');
-            });
-        });
-        document.getElementById('resetGoogleCalendarBtn').addEventListener('click', function() {
-            fetch('{{ url_for("settings") }}', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                },
-                body: JSON.stringify({ google_action: 'reset_google_calendar' })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    const statusDiv = document.getElementById('googleCalendarStatus');
-                    statusDiv.className = 'api-key-status not-set';
-                    statusDiv.innerHTML = '⚠ Not connected to Google Calendar';
-                    document.getElementById('connectGoogleCalendarBtn').style.display = '';
-                    document.getElementById('resetGoogleCalendarBtn').style.display = 'none';
-                    alert('Google Calendar disconnected.');
-                } else {
-                    alert('Error: ' + (data.error || 'Unknown error'));
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('Error disconnecting Google Calendar.');
-            });
+        document.getElementById('disconnectGoogleCalendarBtn')?.addEventListener('click', function() {
+            if (!confirm('Disconnect Google Calendar? Autodidact will lose access until you connect again.')) return;
+            fetch('{{ url_for("google_calendar_disconnect") }}', {method: 'POST', headers: {'X-CSRFToken': csrfToken()}})
+                .then(r => r.json())
+                .then(data => data.success ? window.location.reload() : alert('Error: ' + (data.error || 'Unknown error')))
+                .catch(() => alert('Error disconnecting Google Calendar.'));
         });
     </script>
 

@@ -29,6 +29,7 @@ from settings import REDIS_URL, ENABLE_CORS, APP_SECRET_KEY, REDIS_HOST, REDIS_P
 from settings import DATABASE_URI
 
 from flask_cors import CORS
+from googleapiclient.errors import HttpError
 
 from database import db
 
@@ -386,6 +387,14 @@ def session_status():
         'user_data': session.get('user', None),
         'debug_mode': DEBUG
     }
+
+@app.errorhandler(HttpError)
+def handle_google_api_error(e):
+    # Errors from Google APIs (e.g. a deleted calendar, missing permission): report, don't 500.
+    reason = getattr(e, 'reason', None) or str(e)
+    app.logger.warning("Google API error: %s", reason)
+    return jsonify({"error": f"Google Calendar error: {reason}"}), 502
+
 
 @app.errorhandler(400)
 def handle_400(e):

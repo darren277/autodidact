@@ -84,6 +84,45 @@ uv run pytest
 Tests use a separate database (`autodidact_test`, override with `TEST_POSTGRES_DB`),
 created automatically on the same Postgres server, so they never touch your dev data.
 
+## Google Calendar
+
+Each user connects their own Google account from **Settings → Connect Google Calendar**.
+This is separate from signing in (sign-in only asks Google for name and email), so it
+works for dev-login users too. The grant is stored per user in `google_credential`,
+encrypted with `MASTER_ENCRYPTION_KEY`, and refreshed automatically.
+
+On connect, Autodidact creates (or reuses) a calendar called **Autodidact Events** and
+syncs with it; any other calendar the user owns can be chosen in Settings. The sync
+buttons on the Calendar page push, pull, or do both.
+
+Permissions requested (the narrowest set covering what the app does):
+
+| Scope | Used for |
+|-------|----------|
+| `calendar.calendarlist.readonly` | Listing calendars in Settings |
+| `calendar.app.created` | Creating "Autodidact Events" and managing its events |
+| `calendar.events.owned` | Syncing events on other calendars the user owns |
+
+### Google Cloud setup
+
+Uses the same OAuth client as Google sign-in (see above) and the same redirect URI
+(`/auth/google/callback`). In the same Google Cloud project:
+
+1. **APIs & Services → Library**: enable the **Google Calendar API**.
+2. **OAuth consent screen → Data access**: add the three scopes above.
+3. While the app's publishing status is **Testing**, add each Google account that will
+   connect under **Audience → Test users** (up to 100).
+
+> **Testing mode expiry:** for an External app in Testing, Google expires a test user's
+> authorization, including the refresh token, 7 days after consent. Autodidact then shows
+> "Google Calendar access has expired or was revoked" and the user reconnects from Settings.
+> Publishing the app ("In production") removes that limit. Check the consent screen's
+> verification requirements first: Google may require verification before users outside
+> your own account can grant calendar access.
+
+The old single-account setup (`lib/apis/google-credentials.json` + `token.json`) is no
+longer used; those files can be deleted.
+
 ## AI assistant
 
 The lesson tutor (the Learning Assistant panel on lesson pages) and the general chat
@@ -101,9 +140,6 @@ The lesson tutor (the Learning Assistant panel on lesson pages) and the general 
 
 ## Current limitations
 
-- **Google Calendar sync** still uses a single desktop OAuth token
-  (`lib/apis/google-credentials.json` + `token.json`), i.e. one Google account for every
-  user. Moving it to per-user tokens (requested at Google sign-in) is planned.
 - **OpenProject import** (`manage.py migrate <course>`) needs `pyopenproject`, which pins
   `requests` 2.25 and PyYAML 5.3 and can't be installed alongside the current
   dependencies. It needs a rewrite against OpenProject's REST API.

@@ -6,11 +6,7 @@ from models.user import User, UserIdentity
 
 
 @pytest.fixture(autouse=True)
-def _clean(app):
-    with app.app_context():
-        UserIdentity.query.delete()
-        User.query.delete()
-        db.session.commit()
+def _clean(clean_db):
     yield
 
 
