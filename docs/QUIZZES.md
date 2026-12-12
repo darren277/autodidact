@@ -27,7 +27,52 @@ Decks attached to a module or lesson (see below) also show up where you'd want t
 - **Lesson page**: a "Quiz yourself" card in the sidebar for decks attached to that lesson.
 - **Practice**: decks for the lessons you've started (and their modules) come first;
   until you've started any, it suggests a few shared decks.
-- **Dashboard**: "Quizzes passed" counts the decks you've finished at least once.
+- **Dashboard**: "Quizzes passed" counts the decks you've finished at least once, and
+  "Cards due for review" appears when any are due.
+
+## Review (spaced repetition)
+
+Every card you answer, in any deck, joins your review schedule. The **Review** panel (top
+of Quizzes, and on Practice when something is due) starts a run through the cards due
+now, most overdue first, at most 20 at a time, mixed across decks. Pair-card options
+still come from each card's own deck.
+
+The schedule is a simplified SM-2 with two grades (`lib/quiz/schedule.py`):
+
+| Answer | Next due |
+|--------|----------|
+| first time right | 1 day |
+| right twice in a row | 3 days |
+| right again | previous interval × ease (starts at 2.5), capped at a year |
+| wrong | 10 minutes; streak resets, ease −0.2 (not below 1.3) |
+
+Only the first answer to a card in a run counts. A missed card comes back later in the
+same run until you get it right, and that retry shouldn't push it out to days away.
+Retired cards and decks you can no longer see drop out of the schedule.
+
+## Generated quizzes (teacher mode)
+
+On a lesson page in teacher mode, **Create Quiz → Generate draft quiz** asks the model
+(`GPT_MODEL_ID`, with the teacher's own OpenAI key from Settings) for 5–15 multiple-choice
+questions written only from that lesson's text. They land in a **draft** deck attached to
+the lesson that only the teacher sees (and can try out). The editor (`/quizzes/<slug>/edit`)
+lets the teacher:
+
+- fix a question, its four options, which are correct, and the explanation;
+- remove questions (ones already answered are retired, keeping history);
+- generate more (the model is shown the existing questions so it doesn't repeat them);
+- **Publish**, which makes the deck shared with everyone, or delete the draft.
+
+Teachers can keep editing a published generated deck. Decks imported from `decks/*.json`
+aren't editable here; edit their files and re-import.
+
+The request uses structured outputs (a strict JSON schema), and the result is checked
+again: malformed questions, duplicate options and repeats are dropped, and a question with
+more than one right answer is labelled "Select all that apply". The call can take up to a
+minute, so gunicorn's `--timeout` and the ingress proxy timeouts are 120 s.
+
+"Teacher" is the session mode toggle, as in the rest of the teacher UI; it isn't a
+permission yet.
 
 ## Deck files
 
@@ -81,10 +126,13 @@ in place and keeps their ids and answer history. Cards removed from a file are r
 |------|------|
 | `lib/quiz/engine.py` | `FlashcardDeck`, `Card`, `Deal`: dealing, option generation, scoring, re-queueing misses, stats. No Flask or DB imports. `to_state()` / `from_state()` round-trip a run through JSON. |
 | `lib/quiz/decks.py` | JSON parsing and the upserting import. |
-| `models/quiz.py` | `Deck`, `DeckCard`, `QuizAttempt`, `QuizAnswer`. |
+| `lib/quiz/schedule.py` | Spaced repetition: grading, what's due. |
+| `lib/quiz/generate.py` | Questions from a lesson via the Responses API; cleaning and adding them to a deck. |
+| `models/quiz.py` | `Deck`, `DeckCard`, `QuizAttempt`, `QuizAnswer`, `CardReview`. |
 | `lib/quiz/runs.py` | Live run state in Redis (see below). |
 | `routes/quiz.py` | Pages and the JSON API. |
-| `templates/quiz/`, `static/js/quiz-run.js`, `static/css/quiz.css` | The quiz pages. |
+| `routes/quiz_authoring.py` | Teacher tools: generate, edit, publish. |
+| `templates/quiz/`, `static/js/quiz-run.js`, `static/js/quiz-edit.js`, `static/css/quiz.css` | The quiz pages. |
 
 ## Runs and the API
 
@@ -110,10 +158,13 @@ a busy lock, or a finished run; `404` for someone else's run.
 ## Tables
 
 - `deck`: slug, name, kind (`pairs`/`questions`), source (`json`/`manual`/`generated`),
-  optional `owner_id` (NULL = shared), optional `lesson_id` / `module_id`.
+  status (`draft`/`published`), optional `owner_id` (NULL = shared), optional
+  `lesson_id` / `module_id`.
 - `deck_card`: front, back, `choices` + `correct` for question cards, explanation,
   `front_key` (identity across re-imports), `retired_at`.
-- `quiz_attempt`: one run through a deck by a user (mode, repeats, started/finished).
+- `quiz_attempt`: one run by a user (mode, repeats, started/finished): through a deck
+  (`kind` = `deck`) or through due cards (`kind` = `review`, `deck_id` NULL).
+- `card_review`: per user and card, when it's next due (interval, ease, streak, lapses).
 - `quiz_answer`: every answer: card, what was given, options shown, correct?, response time.
 
 Deleting a deck deletes its cards, attempts and answers.
