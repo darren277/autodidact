@@ -1,185 +1,135 @@
-# google_agenda.py
-from __future__ import print_function
-import datetime as _dt
-import os
-from pathlib import Path
-from typing import List, Optional, Dict, Any
+"""Google Calendar access with each user's own OAuth grant.
 
-from googleapiclient.discovery import build
-from google_auth_oauthlib.flow import InstalledAppFlow
+Replaces the single desktop-app token (google-credentials.json + token.json), which sent
+every user's events to one Google account. Users connect Google Calendar from Settings
+(routes/auth.py: google_calendar_connect); their tokens are stored encrypted in
+GoogleCredential and refreshed here as needed.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timezone
+
+import requests
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
 
+from database import db
+from settings import GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, MASTER_ENCRYPTION_KEY
 
-# ── CONFIG ──────────────────────────────────────────────────────────────
-CLIENT_SECRET_FILE = Path(__file__).with_name("google-credentials.json")
-TOKEN_FILE         = Path(__file__).with_name("token.json")
-SCOPES = [
-    "https://www.googleapis.com/auth/calendar",  # FULL calendar access (required!)
-    "https://www.googleapis.com/auth/calendar.events",
-    "https://www.googleapis.com/auth/tasks",
+logger = logging.getLogger(__name__)
+
+TOKEN_URI = "https://oauth2.googleapis.com/token"
+REVOKE_URI = "https://oauth2.googleapis.com/revoke"
+
+# Narrowest scopes covering what the app does (see docs/SETUP.md):
+CALENDAR_SCOPES = [
+    "https://www.googleapis.com/auth/calendar.calendarlist.readonly",  # list calendars for Settings
+    "https://www.googleapis.com/auth/calendar.app.created",            # create "Autodidact Events" + its events
+    "https://www.googleapis.com/auth/calendar.events.owned",           # sync events on calendars the user owns
 ]
+APP_CALENDAR_NAME = "Autodidact Events"
 
-# ── AUTH ────────────────────────────────────────────────────────────────
-def _get_credentials() -> Credentials:
-    creds: Optional[Credentials] = None
-    if TOKEN_FILE.exists():
-        creds = Credentials.from_authorized_user_file(TOKEN_FILE, SCOPES)
-    # Refresh or run OAuth2 flow
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
+
+class GoogleNotConnected(Exception):
+    """The user has no usable Google grant: never connected, revoked, or expired."""
+
+
+# --- storing grants ---------------------------------------------------------------
+
+def save_grant(user, token: dict, google_email: str | None = None):
+    """Store (or replace) the user's grant from an Authlib token response."""
+    from models.user import GoogleCredential
+    cred = user.google_credential or GoogleCredential(user_id=user.id)
+    previous = cred.get_token(MASTER_ENCRYPTION_KEY) if cred.encrypted_token else {}
+    stored = {
+        "access_token": token.get("access_token"),
+        # Google omits the refresh token on re-consent sometimes; keep the old one then.
+        "refresh_token": token.get("refresh_token") or previous.get("refresh_token"),
+        "expires_at": token.get("expires_at"),
+        "scope": token.get("scope", ""),
+    }
+    if not stored["refresh_token"]:
+        raise GoogleNotConnected("Google didn't grant offline access. Please try connecting again.")
+    cred.set_token(stored, MASTER_ENCRYPTION_KEY)
+    cred.scopes = stored["scope"]
+    cred.google_email = google_email or cred.google_email
+    db.session.add(cred)
+    db.session.commit()
+    return cred
+
+
+def missing_scopes(user) -> list[str]:
+    cred = user.google_credential
+    granted = set((cred.scopes or "").split()) if cred else set()
+    return [s for s in CALENDAR_SCOPES if s not in granted]
+
+
+def disconnect(user):
+    """Revoke the grant at Google (best effort) and forget it."""
+    cred = user.google_credential
+    if cred is None:
+        return
+    try:
+        token = cred.get_token(MASTER_ENCRYPTION_KEY)
+        requests.post(REVOKE_URI, params={"token": token.get("refresh_token") or token.get("access_token")},
+                      timeout=10)
+    except Exception as e:
+        logger.warning("Google token revocation failed for user %s: %s", user.id, e)
+    db.session.delete(cred)
+    user.google_calendar_id = None
+    db.session.commit()
+
+
+# --- using grants -----------------------------------------------------------------
+
+def get_credentials(user) -> Credentials:
+    """Credentials for this user, refreshed if expired. Raises GoogleNotConnected."""
+    cred = user.google_credential
+    if cred is None:
+        raise GoogleNotConnected("Google Calendar isn't connected. Connect it in Settings.")
+    token = cred.get_token(MASTER_ENCRYPTION_KEY)
+    expiry = (datetime.fromtimestamp(token["expires_at"], tz=timezone.utc).replace(tzinfo=None)
+              if token.get("expires_at") else None)  # google-auth compares naive UTC
+    creds = Credentials(
+        token=token.get("access_token"), refresh_token=token["refresh_token"], token_uri=TOKEN_URI,
+        client_id=GOOGLE_CLIENT_ID, client_secret=GOOGLE_CLIENT_SECRET,
+        scopes=(cred.scopes or "").split() or None, expiry=expiry,
+    )
+    if not creds.valid:
+        try:
             creds.refresh(Request())
-            TOKEN_FILE.write_text(creds.to_json())  # Save refreshed token!
-        else:
-            flow = InstalledAppFlow.from_client_secrets_file(CLIENT_SECRET_FILE, SCOPES)
-            creds = flow.run_local_server(port=5055, prompt='consent')
-            TOKEN_FILE.write_text(creds.to_json())
+        except RefreshError as e:
+            # Revoked by the user, or expired (7-day limit while the Google Cloud
+            # project is in "Testing"). The grant is useless now; drop it.
+            logger.info("Google refresh failed for user %s: %s", user.id, e)
+            db.session.delete(cred)
+            db.session.commit()
+            raise GoogleNotConnected("Google Calendar access has expired or was revoked. "
+                                     "Please reconnect it in Settings.") from e
+        token.update(access_token=creds.token,
+                     expires_at=int(creds.expiry.replace(tzinfo=timezone.utc).timestamp()) if creds.expiry else None)
+        cred.set_token(token, MASTER_ENCRYPTION_KEY)
+        db.session.commit()
     return creds
 
-# ── SERVICE BUILDERS ────────────────────────────────────────────────────
-def calendar_service():
-    return build("calendar", "v3", credentials=_get_credentials(), cache_discovery=False)
 
-def tasks_service():
-    return build("tasks", "v1", credentials=_get_credentials(), cache_discovery=False)
-
-# ── CALENDAR HELPERS ────────────────────────────────────────────────────
-def add_event(
-    summary: str,
-    start: _dt.datetime,
-    end: _dt.datetime,
-    calendar_id: str = "primary",
-    description: str = "",
-    timezone: str = "UTC",
-    **extra_fields: Any,
-) -> Dict[str, Any]:
-    """Create a Calendar event and return the API response."""
-    service = calendar_service()
-    body = {
-        "summary": summary,
-        "description": description,
-        "start": {"dateTime": start.isoformat(), "timeZone": timezone},
-        "end":   {"dateTime": end.isoformat(),   "timeZone": timezone},
-        **extra_fields,
-    }
-    return service.events().insert(calendarId=calendar_id, body=body).execute()
-
-def upcoming_events(max_results: int = 10, calendar_id: str = "primary") -> List[Dict[str, Any]]:
-    """Return the next *n* upcoming events."""
-    service = calendar_service()
-    now = _dt.datetime.utcnow().isoformat() + "Z"
-    resp = (
-        service.events()
-        .list(calendarId=calendar_id, timeMin=now, maxResults=max_results, singleEvents=True, orderBy="startTime")
-        .execute()
-    )
-    return resp.get("items", [])
-
-# ── TASKS HELPERS ───────────────────────────────────────────────────────
-def add_task(
-    title: str,
-    due: Optional[_dt.datetime] = None,
-    notes: str = "",
-    tasklist_id: str = "@default",
-    **extra_fields: Any,
-) -> Dict[str, Any]:
-    """Create a task in the specified task‑list."""
-    service = tasks_service()
-    body = {"title": title, "notes": notes}
-    if due:
-        body["due"] = due.isoformat() + "Z"  # must be RFC3339
-    body.update(extra_fields)
-    return service.tasks().insert(tasklist=tasklist_id, body=body).execute()
-
-def list_tasks(tasklist_id: str = "@default", show_completed: bool = False) -> List[Dict[str, Any]]:
-    """Fetch tasks (optionally hiding completed ones)."""
-    service = tasks_service()
-    resp = service.tasks().list(tasklist=tasklist_id, showCompleted=show_completed).execute()
-    return resp.get("items", [])
+def calendar_service(user):
+    return build("calendar", "v3", credentials=get_credentials(user), cache_discovery=False)
 
 
+def get_or_create_app_calendar(service, calendar_name: str = APP_CALENDAR_NAME) -> str:
+    """ID of the user's calendar named `calendar_name`, creating it if needed."""
+    for cal in service.calendarList().list().execute().get("items", []):
+        if cal.get("summary") == calendar_name:
+            return cal["id"]
+    return service.calendars().insert(body={"summary": calendar_name, "timeZone": "UTC"}).execute()["id"]
 
 
-import datetime as dt
-
-def add_event(summary: str, description: str, start: _dt.datetime, end: _dt.datetime, timezone: str = "UTC"):
-    # Add a Calendar event for tomorrow, 1‑hour long
-    tomorrow = dt.datetime.utcnow() + dt.timedelta(days=1)
-    event = add_event(
-        summary="Project sync-up",
-        description="Initial roadmap discussion",
-        start=tomorrow.replace(hour=16, minute=0, second=0, microsecond=0),
-        end=tomorrow.replace(hour=17, minute=0, second=0, microsecond=0),
-        timezone="America/Vancouver",
-    )
-    print(f"Created event → {event['htmlLink']}")
-
-    # Show next five events
-    for e in upcoming_events(5):
-        when = e['start'].get('dateTime', e['start'].get('date'))
-        print(f"{when} | {e['summary']}")
-
-
-def list_task_lists():
-    """List all task lists."""
-    service = tasks_service()
-    resp = service.tasklists().list().execute()
-    return resp.get("items", [])
-
-
-
-
-def create_task(title: str, description: str = "", due: _dt.datetime = None, tasklist_id: str = "@default"):
-    # Add a task due in three days
-    #task = add_task(
-    #    title="Finish API integration",
-    #    notes="Remember to add retry logic",
-    #    due=dt.datetime.utcnow() + dt.timedelta(days=3)
-    #)
-    due = _dt.datetime.utcnow() + _dt.timedelta(days=3) if not due else due
-    task = add_task(
-        title=title,
-        notes=description,
-        due=due,
-        tasklist_id=tasklist_id,
-        status="needsAction",
-        priority=1,
-    )
-    print(f"Created task → {task['id']}")
-
-
-def list_task_lists():
-    for t in list_task_lists():
-        # status = "✓" if t.get("status") == "completed" else "⏳"
-        print(f"{t['id']} | {t['title']} | {t['due']} | {t['status']}")
-    return list_task_lists()
-
-
-def get_or_create_app_calendar(service=None, calendar_name="Autodidact Events"):
-    """
-    Find a Google Calendar with the given name, or create it if it doesn't exist.
-    Returns the calendar ID.
-    """
-    if service is None:
-        service = calendar_service()
-    # List calendars
-    calendars = service.calendarList().list().execute().get('items', [])
-    for cal in calendars:
-        if cal.get('summary') == calendar_name:
-            return cal['id']
-    # Not found, create it
-    new_cal = service.calendars().insert(body={
-        'summary': calendar_name,
-        'timeZone': 'UTC'
-    }).execute()
-    return new_cal['id']
-
-def list_user_calendars():
-    """Return a list of the user's Google calendars (id and summary)."""
-    service = calendar_service()  # Should use the user's credentials
-    calendar_list = service.calendarList().list().execute()
-    calendars = [
-        {"id": cal["id"], "summary": cal.get("summary", cal["id"])}
-        for cal in calendar_list.get("items", [])
-    ]
-    return calendars
+def list_user_calendars(user) -> list[dict]:
+    """The user's calendars that the app can sync with (ones they own)."""
+    items = calendar_service(user).calendarList().list().execute().get("items", [])
+    return [{"id": c["id"], "summary": c.get("summary", c["id"]), "primary": bool(c.get("primary"))}
+            for c in items if c.get("accessRole") == "owner"]

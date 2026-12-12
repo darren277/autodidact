@@ -120,16 +120,12 @@ def test_runaway_tool_loop_is_stopped(fake_openai):
 # --- routes -------------------------------------------------------------------------
 
 @pytest.fixture
-def signed_in(app, client):
+def signed_in(app, client, clean_db):
     """Dev-login user with an OpenAI key, and a lesson to ask about."""
     from database import db
-    from models.lessons import Chat, Course, Lesson, Message, Module
-    from models.user import User, UserIdentity
+    from models.lessons import Course, Lesson, Module
+    from models.user import User
     from settings import MASTER_ENCRYPTION_KEY
-    with app.app_context():
-        Message.query.delete(); Chat.query.delete()
-        UserIdentity.query.delete(); User.query.delete()
-        db.session.commit()
     client.get("/login/dev")
     with app.app_context():
         user = User.query.one()

@@ -6,6 +6,16 @@ from database import db
 
 # CALENDAR ROUTES #
 
+
+def _google_service(user_obj):
+    """(Calendar service for this user, None) or (None, error response) if not connected."""
+    from lib.apis.google_agenda import GoogleNotConnected, calendar_service
+    try:
+        return calendar_service(user_obj), None
+    except GoogleNotConnected as e:
+        return None, (jsonify({'error': str(e), 'reconnect': True}), 409)
+
+
 #@login_required
 def calendar_view():
     """Render the calendar page"""
@@ -247,10 +257,11 @@ def sync_push_route():
     print(f"SYNC PUSH: user_obj={user_obj}")
     if not user_obj or not user_obj.google_calendar_id:
         print("SYNC PUSH: Google Calendar not set up for this user.")
-        return jsonify({'error': 'Google Calendar not set up for this user.'}), 400
+        return jsonify({'error': 'Google Calendar is not connected. Connect it in Settings.', 'reconnect': True}), 409
 
-    from lib.apis.google_agenda import calendar_service
-    service = calendar_service()
+    service, error = _google_service(user_obj)
+    if error:
+        return error
     calendar_id = user_obj.google_calendar_id
 
     events = CalendarEvent.query.filter_by(user_id=user_obj.id).all()
@@ -304,10 +315,11 @@ def sync_pull_route():
     print(f"SYNC PULL: user_obj={user_obj}")
     if not user_obj or not user_obj.google_calendar_id:
         print("SYNC PULL: Google Calendar not set up for this user.")
-        return jsonify({'error': 'Google Calendar not set up for this user.'}), 400
+        return jsonify({'error': 'Google Calendar is not connected. Connect it in Settings.', 'reconnect': True}), 409
 
-    from lib.apis.google_agenda import calendar_service
-    service = calendar_service()
+    service, error = _google_service(user_obj)
+    if error:
+        return error
     calendar_id = user_obj.google_calendar_id
 
     from dateutil.parser import parse as dtparse
@@ -361,11 +373,12 @@ def sync_twoway_route():
     print(f"SYNC TWO-WAY: user_obj={user_obj}")
     if not user_obj or not user_obj.google_calendar_id:
         print("SYNC TWO-WAY: Google Calendar not set up for this user.")
-        return jsonify({'error': 'Google Calendar not set up for this user.'}), 400
+        return jsonify({'error': 'Google Calendar is not connected. Connect it in Settings.', 'reconnect': True}), 409
 
     # --- Pull ---
-    from lib.apis.google_agenda import calendar_service
-    service = calendar_service()
+    service, error = _google_service(user_obj)
+    if error:
+        return error
     calendar_id = user_obj.google_calendar_id
     events_result = service.events().list(calendarId=calendar_id, singleEvents=True).execute()
     google_events = events_result.get('items', [])

@@ -3,6 +3,7 @@
 
 from database import db
 from datetime import datetime
+import json
 import os
 import uuid
 from flask_login import UserMixin
@@ -352,3 +353,33 @@ class UserIdentity(db.Model):
             user.name = name
         db.session.commit()
         return user
+
+
+class GoogleCredential(db.Model):
+    """A user's Google OAuth grant for Calendar sync (one per user).
+
+    Stores the OAuth token set (refresh token, current access token, expiry, scopes)
+    encrypted with MASTER_ENCRYPTION_KEY. The OAuth client id/secret come from settings.
+    Independent of how the user signs in: dev-login users can connect Google Calendar too.
+    """
+    __tablename__ = 'google_credential'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, unique=True)
+    google_email = db.Column(db.String(255), nullable=True)
+    scopes = db.Column(db.Text, nullable=False, default='')
+    encrypted_token = db.Column(db.Text, nullable=False)
+    salt = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user = db.relationship('User', backref=db.backref('google_credential', uselist=False,
+                                                       cascade='all, delete-orphan', passive_deletes=True))
+
+    def set_token(self, token: dict, master_key: str):
+        from utils.crypto import encrypt_secret
+        self.encrypted_token, self.salt = encrypt_secret(json.dumps(token), master_key)
+
+    def get_token(self, master_key: str) -> dict:
+        from utils.crypto import decrypt_secret
+        return json.loads(decrypt_secret(self.encrypted_token, self.salt, master_key))

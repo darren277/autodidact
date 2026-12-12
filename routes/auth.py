@@ -6,6 +6,10 @@ Replaces the AWS Cognito hosted-UI flow. Sign-in methods:
 * Dev     -- enabled with ENABLE_DEV_LOGIN=True; signs straight in as a local user.
              For local development only.
 
+Google Calendar access is a separate, opt-in grant ("Connect Google Calendar" in
+Settings) requested on top of sign-in, so signing in only ever asks for name and email.
+It reuses the same callback URL; `session['google_oauth_purpose']` tells them apart.
+
 Each method maps to a user through `UserIdentity`, so adding another (e.g. email and
 password) later is a new provider name, not a schema change.
 
@@ -102,6 +106,9 @@ def init_auth(app):
     app.add_url_rule('/login/google', 'google_login', google_login)
     app.add_url_rule('/auth/google/callback', 'google_callback', google_callback)
     app.add_url_rule('/logout', 'logout', logout)
+    app.add_url_rule('/connect/google-calendar', 'google_calendar_connect', google_calendar_connect)
+    app.add_url_rule('/disconnect/google-calendar', 'google_calendar_disconnect', google_calendar_disconnect,
+                     methods=['POST'])
 
 
 def _safe_next(target: str | None) -> str:
@@ -132,6 +139,7 @@ def dev_login():
 def google_login():
     if not GOOGLE_ENABLED:
         abort(404)
+    session['google_oauth_purpose'] = 'login'
     session['login_next'] = _safe_next(request.args.get('next'))
     return oauth.google.authorize_redirect(url_for('google_callback', _external=True))
 
@@ -139,6 +147,8 @@ def google_login():
 def google_callback():
     if not GOOGLE_ENABLED:
         abort(404)
+    if session.pop('google_oauth_purpose', 'login') == 'calendar':
+        return _google_calendar_callback()
     if request.args.get('error'):
         logger.warning("Google sign-in error: %s", request.args.get('error'))
         flash('Google sign-in was cancelled or failed.', 'error')
@@ -169,3 +179,56 @@ def logout():
     session.clear()
     logout_user()
     return redirect(url_for('index'))
+
+
+# --- Google Calendar grant --------------------------------------------------------
+
+def google_calendar_connect():
+    """Ask Google for Calendar access (offline, so sync works without the user present)."""
+    if not GOOGLE_ENABLED:
+        flash('Google Calendar needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to be configured.', 'error')
+        return redirect(url_for('settings'))
+    from lib.apis.google_agenda import CALENDAR_SCOPES
+    session['google_oauth_purpose'] = 'calendar'
+    return oauth.google.authorize_redirect(
+        url_for('google_callback', _external=True),
+        scope=' '.join(['openid', 'email', *CALENDAR_SCOPES]),
+        access_type='offline',          # get a refresh token
+        prompt='consent',               # ...every time, so reconnecting always yields one
+        include_granted_scopes='true',  # incremental authorization
+        login_hint=current_user.email,
+    )
+
+
+def _google_calendar_callback():
+    from lib.apis.google_agenda import (GoogleNotConnected, calendar_service, get_or_create_app_calendar,
+                                        missing_scopes, save_grant)
+    if not current_user.is_authenticated:
+        return redirect(url_for('index'))
+    if request.args.get('error'):
+        flash('Google Calendar was not connected (access was not granted).', 'error')
+        return redirect(url_for('settings'))
+    try:
+        token = oauth.google.authorize_access_token()
+        user = current_user._get_current_object()
+        save_grant(user, token, google_email=(token.get('userinfo') or {}).get('email'))
+        if missing_scopes(user):
+            flash('Google Calendar is connected, but not every permission was granted, so some '
+                  'sync features may fail. Reconnect and tick all the boxes to fix this.', 'error')
+        if not user.google_calendar_id:
+            user.google_calendar_id = get_or_create_app_calendar(calendar_service(user))
+            db.session.commit()
+        flash('Google Calendar connected.', 'success')
+    except GoogleNotConnected as e:
+        flash(str(e), 'error')
+    except Exception:
+        logger.exception("Connecting Google Calendar failed")
+        db.session.rollback()
+        flash('Connecting Google Calendar failed. Please try again.', 'error')
+    return redirect(url_for('settings'))
+
+
+def google_calendar_disconnect():
+    from lib.apis.google_agenda import disconnect
+    disconnect(current_user._get_current_object())
+    return jsonify({"success": True, "message": "Google Calendar disconnected."})
