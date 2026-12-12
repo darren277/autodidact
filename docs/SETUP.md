@@ -36,6 +36,7 @@ Then set at least:
 ```bash
 uv sync
 uv run python manage.py upgrade_db        # create or migrate the schema
+uv run python manage.py import_decks      # optional: sample quiz decks (docs/QUIZZES.md)
 uv run python manage.py seed_data      # optional sample course/modules/lessons
 ```
 

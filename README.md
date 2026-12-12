@@ -40,6 +40,7 @@ cp env.example .env                      # set FLASK_APP_SECRET, MASTER_ENCRYPTI
 uv sync
 uv run python manage.py upgrade_db        # create/migrate the schema
 uv run python manage.py seed_data        # optional sample data
+uv run python manage.py import_decks     # optional sample quiz decks
 make dev                                 # or: uv run python wsgi.py
 ```
 
@@ -53,6 +54,7 @@ set up Google sign-in: see the [Setup Guide](./docs/SETUP.md#signing-in).
 - **[Environment Variables](./docs/ENVIRONMENT_VARIABLES.md)** - Complete environment variable reference
 - **[Database Migration](./docs/DATABASE_MIGRATION_SUMMARY.md)** - Database schema and migration details
 - **[Encryption Guide](./docs/ENCRYPTION_README.md)** - Security and encryption implementation
+- **[Quizzes](./docs/QUIZZES.md)** - Quiz decks, deck file format and import
 
 ## 🏗️ Architecture
 
