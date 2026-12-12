@@ -130,7 +130,7 @@ def construct_conversation(input_text: str = TEST_INPUT_TEXT, api_key: str = Non
     You are an expert writer with a passion for education. You take in a description of some characters and an associated piece of text and turn it into a dialogue between two characters.
     """
 
-    completions = Completions('gpt-4o', SYSTEM_PROMPT)
+    completions = Completions(GPT_MODEL_ID, SYSTEM_PROMPT)
     result = completions.complete(prompt)
     with open("prompt.txt", "w", encoding='utf-8') as f: f.write(result)
 
@@ -163,7 +163,7 @@ def construct_presentation_from_structured_notes(structured_notes: StructuredNot
     """
 
     prompt = construct_structured_notes_presentation_prompt(structured_notes)
-    completions = Completions('gpt-4o', SYSTEM_PROMPT)
+    completions = Completions(GPT_MODEL_ID, SYSTEM_PROMPT)
     result = completions.complete(prompt)
 
     with open("presentation_prompt.txt", "w", encoding='utf-8') as f: f.write(result)

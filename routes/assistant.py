@@ -1,115 +1,149 @@
-""""""
-import threading
+"""Assistant endpoints.
 
-from flask import request, jsonify, Response, session
+Flow (the browser side is unchanged in shape):
 
-from lib.assistant.main import AssistantHandler
-from settings import DEFAULT_ASSISTANT_ID, ASSISTANT_ENABLED
+1. ``POST /ask`` (general chat) or ``POST /api/submit_question`` (lesson tutor) validates
+   the request and stores a short-lived job in Redis, returning ``{"thread_id": token}``.
+2. The browser opens ``GET /stream?channel=<token>`` (EventSource). That request takes
+   the job and runs the model, streaming the answer back as it is generated.
+
+Running the model inside the stream request (instead of a background thread publishing
+to Redis pub/sub) means no output is lost before the browser starts listening.
+
+Server-sent events:
+* default ``message`` event: ``{"delta": "<text>"}`` (JSON, so newlines survive)
+* ``complete``: ``{"complete": true, "full_message": "..."}``
+* ``failure``: ``{"error": "..."}`` (named so it doesn't collide with EventSource's
+  built-in connection ``error`` event)
+"""
+import json
+import logging
+import secrets
+
+from flask import Response, jsonify, request, session, stream_with_context
+
+from lib.assistant.main import AssistantError, Conversation, stream_answer
+from lib.assistant.prompts import DEFAULT_TUTOR_PROMPT, lesson_instructions
+from settings import (ASSISTANT_HISTORY_MESSAGES, ASSISTANT_REASONING_EFFORT, GPT_MODEL_ID,
+                      SYSTEM_PROMPT)
+
+logger = logging.getLogger(__name__)
+
+JOB_TTL_SECONDS = 300
+NO_KEY_ERROR = "No OpenAI API key configured. Please set your API key in Settings."
+
+
+def _job_key(token: str) -> str:
+    return f"assistant:job:{token}"
+
+
+def create_job(r, question: str, lesson_id: int | None = None):
+    """Queue a question for /stream and return the token response."""
+    token = secrets.token_urlsafe(16)
+    job = {"sub": session['user']['sub'], "question": question, "lesson_id": lesson_id}
+    r.set(_job_key(token), json.dumps(job), ex=JOB_TTL_SECONDS)
+    return jsonify({"thread_id": token})
+
+
+def _user_api_key():
+    from utils.api_key_manager import get_user_api_key
+    return get_user_api_key(session['user']['sub'])
 
 
 def ask_route(r):
-    if not ASSISTANT_ENABLED:
-        # Built on OpenAI's Assistants API (threads/runs), which OpenAI shut down on
-        # 2026-08-26. Needs porting to the Responses API before it can run again.
-        return jsonify({"error": "The AI assistant is temporarily unavailable while it is "
-                                 "migrated from OpenAI's retired Assistants API."}), 503
-    # Extract question from form or JSON data
-    if request.is_json:
-        data = request.get_json()
-        question = data.get('question')
-    else:
-        question = request.form.get('question')
-
+    """General chat (the /chat page): no lesson context, no saved history."""
+    data = request.get_json(silent=True) if request.is_json else request.form
+    question = (data or {}).get('question', '').strip()
     if not question:
         return jsonify({"error": "No question provided"}), 400
+    if not _user_api_key():
+        return jsonify({"error": NO_KEY_ERROR}), 400
+    return create_job(r, question)
 
-    assistant_id = request.form.get('assistant_id', DEFAULT_ASSISTANT_ID)
 
-    # Get user's API key if authenticated
-    api_key = None
-    if 'user' in session:
-        from utils.api_key_manager import get_user_api_key
-        user_sub = session['user']['sub']
-        api_key = get_user_api_key(user_sub)
-        
-        # If no API key found, return error
-        if not api_key:
-            return jsonify({"error": "No OpenAI API key configured. Please set your API key in Settings."}), 400
+def _sse(data: dict, event: str | None = None) -> str:
+    head = f"event: {event}\n" if event else ""
+    return f"{head}data: {json.dumps(data)}\n\n"
 
-    # Generate a unique thread ID based on client IP and timestamp
-    from datetime import datetime
-    import hashlib
 
-    timestamp = datetime.now().strftime("%Y%m%d%H%M%S%f")
-    thread_id = hashlib.md5(f"{request.remote_addr}_{timestamp}".encode()).hexdigest()
+def _build_conversation(job: dict):
+    """Instructions + prior messages for this job. Returns (conversation, chat or None)."""
+    base = SYSTEM_PROMPT or DEFAULT_TUTOR_PROMPT
+    lesson_id = job.get("lesson_id")
+    if not lesson_id:
+        return Conversation(instructions=base, question=job["question"]), None
 
-    # Initialize the assistant handler with user's API key
-    assistant_handler = AssistantHandler(question, assistant_id, api_key=api_key)
+    from models.lessons import Lesson, Message
+    from models.user import User
+    lesson = Lesson.query.get(lesson_id)
+    if lesson is None:
+        raise AssistantError("That lesson no longer exists.")
+    user = User.find_by_sub(job["sub"])
+    chat = user.get_or_create_chat_history(lesson_id)
 
-    # TODO: Are we still using this? `assistant_handler._r = r`
-    assistant_handler._r = r
-
-    assistant_handler._FLASK_SSE = False  # Use Redis directly
-    assistant_handler._py_thread_id = thread_id
-
-    # Start a background thread to process the assistant response
-    threading.Thread(
-        target=assistant_handler.run,
-        args=(thread_id,)
-    ).start()
-
-    # Return the thread ID to the client
-    return jsonify({"thread_id": thread_id})
+    messages = Message.query.filter_by(chat_id=chat.id).order_by(Message.id).all()
+    # The current question was saved when it was submitted; it goes in as `question`.
+    if messages and messages[-1].message_type == 'user' and messages[-1].content == job["question"]:
+        messages = messages[:-1]
+    history = [{"role": m.message_type, "content": m.content}
+               for m in messages[-ASSISTANT_HISTORY_MESSAGES:]
+               if m.message_type in ('user', 'assistant')]
+    return Conversation(lesson_instructions(base, lesson), history, job["question"]), chat
 
 
 def stream_route(r):
-    """Stream endpoint that uses Redis pub/sub for real-time updates."""
-    channel = request.args.get('channel')
-    if not channel:
+    token = request.args.get('channel')
+    if not token:
         return Response("Channel parameter is required", status=400)
 
-    # We'll listen for partial messages on `channel`
-    # and for a final "complete" message on `channel + '_complete'`.
-    primary_channel = channel
-    complete_channel = f"{channel}_complete"
+    raw = r.getdel(_job_key(token))
+    job = json.loads(raw) if raw else None
+
+    def failure(message):
+        yield _sse({"error": message}, event="failure")
+
+    headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    if job is None or job.get("sub") != session['user']['sub']:
+        return Response(failure("This request has expired. Please ask again."),
+                        mimetype='text/event-stream', headers=headers)
+
+    api_key = _user_api_key()
+    if not api_key:
+        return Response(failure(NO_KEY_ERROR), mimetype='text/event-stream', headers=headers)
 
     def generate():
-        pubsub = r.pubsub()
-        # Subscribe to both channels
-        pubsub.subscribe(primary_channel, complete_channel)
-
-        # Send a content type header for SSE
-        yield "Content-Type: text/event-stream\n\n"
-
+        full = []
         try:
-            for message in pubsub.listen():
-                # Redis pubsub returns various message types; we're interested in "message"
-                if message['type'] == 'message':
-                    raw_data = message['data']
-                    if not raw_data:
-                        continue
+            conversation, chat = _build_conversation(job)
+            for delta in stream_answer(conversation, api_key=api_key, model=GPT_MODEL_ID,
+                                       reasoning_effort=ASSISTANT_REASONING_EFFORT):
+                full.append(delta)
+                yield _sse({"delta": delta})
+        except AssistantError as e:
+            yield _sse({"error": str(e)}, event="failure")
+            return
+        except Exception as e:
+            logger.exception("Assistant request failed")
+            yield _sse({"error": _friendly(e)}, event="failure")
+            return
 
-                    # Convert from bytes to string if necessary
-                    data_str = raw_data.decode('utf-8')
-                    this_channel = message['channel'].decode('utf-8')
+        answer = "".join(full)
+        if chat is not None and answer:
+            chat.add_message('assistant', answer)
+        yield _sse({"complete": True, "full_message": answer}, event="complete")
 
-                    # Check which channel triggered the event
-                    if this_channel == primary_channel:
-                        # This is our partial (streaming) content
-                        # No explicit "event:" line => default event is "message"
-                        yield f"data: {data_str}\n\n"
+    return Response(stream_with_context(generate()), mimetype='text/event-stream', headers=headers)
 
-                    elif this_channel == complete_channel:
-                        # This is the final message
-                        # We'll send event: complete
-                        yield "event: complete\n"
-                        yield f"data: {data_str}\n\n"
 
-                        # If you want to close out after final message:
-                        # break
-        except GeneratorExit:
-            # Clean up when the client disconnects
-            pubsub.unsubscribe()
-            pubsub.close()
-
-    return Response(generate(), mimetype='text/event-stream')
+def _friendly(e: Exception) -> str:
+    """User-facing text for OpenAI client errors."""
+    import openai
+    if isinstance(e, openai.AuthenticationError):
+        return "OpenAI rejected the API key. Please check it in Settings."
+    if isinstance(e, openai.RateLimitError):
+        return "OpenAI rate limit or quota reached. Please try again shortly."
+    if isinstance(e, openai.NotFoundError):
+        return f"The model '{GPT_MODEL_ID}' isn't available to this API key."
+    if isinstance(e, openai.APIConnectionError):
+        return "Couldn't reach OpenAI. Please try again."
+    return "Sorry, something went wrong while answering. Please try again."

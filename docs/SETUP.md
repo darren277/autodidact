@@ -84,11 +84,23 @@ uv run pytest
 Tests use a separate database (`autodidact_test`, override with `TEST_POSTGRES_DB`),
 created automatically on the same Postgres server, so they never touch your dev data.
 
+## AI assistant
+
+The lesson tutor (the Learning Assistant panel on lesson pages) and the general chat
+(`/chat`) use OpenAI's Responses API with each user's own API key (Settings page).
+
+- Requests are stateless (`store=false`): the lesson conversation is kept in the app's
+  database and the last `ASSISTANT_HISTORY_MESSAGES` messages are sent as context.
+- The model is `GPT_MODEL_ID` (default `gpt-6-luna`) at `ASSISTANT_REASONING_EFFORT`.
+  For a non-reasoning model (e.g. `gpt-4o`), set `ASSISTANT_REASONING_EFFORT=` (empty).
+- Default instructions live in `lib/assistant/prompts.py`; tools in `lib/assistant/main.py`
+  (currently exact addition/multiplication; the learning tools in `lib/tools/` are
+  placeholders and aren't offered to the model yet).
+- Answers stream as server-sent events from `/stream` (`message` deltas as JSON,
+  then `complete` or `failure`).
+
 ## Current limitations
 
-- **AI assistant (`/chat`, `/ask`) is disabled.** It was built on OpenAI's Assistants API,
-  which OpenAI shut down on 2026-08-26, and needs porting to the Responses API.
-  `ASSISTANT_ENABLED=True` turns the old code path back on, but the API will reject it.
 - **Google Calendar sync** still uses a single desktop OAuth token
   (`lib/apis/google-credentials.json` + `token.json`), i.e. one Google account for every
   user. Moving it to per-user tokens (requested at Google sign-in) is planned.

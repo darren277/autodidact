@@ -46,9 +46,6 @@ make dev                                 # or: uv run python wsgi.py
 Visit http://localhost:5055 and use **Continue as dev user** (`ENABLE_DEV_LOGIN=True`), or
 set up Google sign-in: see the [Setup Guide](./docs/SETUP.md#signing-in).
 
-> **Note:** the AI chat assistant is currently disabled. It was built on OpenAI's Assistants
-> API, which was shut down on 2026-08-26, and is being ported to the Responses API.
-
 ## 📚 Documentation
 
 - **[Setup Guide](./docs/SETUP.md)** - Detailed setup instructions
@@ -63,7 +60,7 @@ set up Google sign-in: see the [Setup Guide](./docs/SETUP.md#signing-in).
 - **Flask Web Application** - Main web interface
 - **PostgreSQL Database** - Data persistence
 - **Redis** - Caching and session management
-- **OpenAI GPT** - AI-powered learning assistance
+- **OpenAI Responses API** - AI learning assistant (default model `gpt-6-luna`, user-supplied API keys)
 - **Flask-Login + Authlib** - Sign-in with Google (OpenID Connect), plus a dev login for local use
 
 ### Key Features

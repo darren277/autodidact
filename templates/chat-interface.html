@@ -164,7 +164,8 @@
                         // Start listening for SSE events
                         startEventSource(data.thread_id);
                     } else {
-                        console.error('No thread_id received');
+                        currentMarkdownScriptTag.textContent = `_${data.error || 'The request failed.'}_`;
+                        currentZeroMd.setAttribute('data-timestamp', Date.now());
                         loading.style.display = 'none';
                     }
                 })
@@ -177,7 +178,11 @@
             function addUserMessage(text) {
                 const messageDiv = document.createElement('div');
                 messageDiv.className = 'message user-message';
-                messageDiv.innerHTML = `<p><strong>You:</strong> ${text}</p>`;
+                const p = document.createElement('p');
+                const label = document.createElement('strong');
+                label.textContent = 'You: ';
+                p.append(label, text);  // text node: the question is not interpreted as HTML
+                messageDiv.appendChild(p);
                 messageHistory.appendChild(messageDiv);
                 return messageDiv;
             }
@@ -225,8 +230,8 @@
                 currentEventSource = new EventSource(`/stream?channel=${threadId}`);
 
                 currentEventSource.addEventListener('message', function(event) {
-                    const data = event.data;
-                    console.log('Raw SSE data:', data);
+                    // Each chunk is JSON ({"delta": "..."}) so that newlines survive SSE framing.
+                    const data = JSON.parse(event.data).delta;
 
                     if (data && currentMarkdownScriptTag) {
                         // Append to the assistant's message
@@ -280,8 +285,19 @@
                     loading.style.display = 'none';
                 });
 
+                // Server-reported failure (bad API key, model error, expired request...).
+                currentEventSource.addEventListener('failure', function(event) {
+                    let message = 'Sorry, something went wrong. Please try again.';
+                    try { message = JSON.parse(event.data).error || message; } catch (err) {}
+                    if (currentMarkdownScriptTag) {
+                        currentMarkdownScriptTag.textContent = (assistantResponse ? assistantResponse + '\n\n' : '') + `_${message}_`;
+                        currentZeroMd.setAttribute('data-timestamp', Date.now());
+                    }
+                    currentEventSource.close();
+                    loading.style.display = 'none';
+                });
+
                 currentEventSource.addEventListener('complete', function(event) {
-                    console.log('COMPLETE event:', event);
                     try {
                         const parsedData = JSON.parse(event.data);
                         if (parsedData.full_message) {
@@ -326,4 +342,4 @@
         });
     </script>
 </body>
-</html>
+</html>

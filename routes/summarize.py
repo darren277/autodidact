@@ -4,6 +4,7 @@ import json
 from flask import request, jsonify, session
 
 from lib.completions.main import Completions
+from settings import GPT_MODEL_ID
 
 
 def summarize_route():
@@ -16,7 +17,7 @@ def summarize_route():
     api_key = get_user_api_key(session['user']['sub']) if 'user' in session else None
     if not api_key:
         return jsonify({"error": "No OpenAI API key configured. Please set your API key in Settings."}), 400
-    completions = Completions('gpt-4o', system_prompt, api_key=api_key)
+    completions = Completions(GPT_MODEL_ID, system_prompt, api_key=api_key)
 
     user_notes = data.get('userNotes', None)
     if not user_notes:

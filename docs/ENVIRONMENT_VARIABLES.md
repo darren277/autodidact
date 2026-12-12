@@ -57,15 +57,15 @@ MASTER_ENCRYPTION_KEY=your-master-key
 
 | Variable | Default | Required | Description |
 |----------|---------|----------|-------------|
-| `GPT_MODEL_ID` | `gpt-4o` | No | Default GPT model to use |
-| `GPT_ASSISTANT_NAME` | `Interactive Learning Companion` | No | Name for the AI assistant |
-| `DEFAULT_ASSISTANT_ID` | `asst_X0dIT6aOTHFQgJNE923sjv8E` | No | Default OpenAI assistant ID |
+| `GPT_MODEL_ID` | `gpt-6-luna` | No | OpenAI model for the assistant, summaries and other LLM features |
+| `ASSISTANT_REASONING_EFFORT` | `low` | No | Reasoning effort for reasoning models (`none`...`max`); empty for non-reasoning models such as `gpt-4o` |
+| `ASSISTANT_HISTORY_MESSAGES` | `20` | No | Earlier lesson-chat messages sent as context with each question |
 
 ### AI/LLM Configuration
 
 | Variable | Default | Required | Description |
 |----------|---------|----------|-------------|
-| `SYSTEM_PROMPT` | `You are a personal tutor...` | No | Default system prompt for AI |
+| `SYSTEM_PROMPT` | _(built-in tutor prompt)_ | No | Replaces the assistant's default instructions (`lib/assistant/prompts.py`) |
 | `BLOOMS_LLM_ENDPOINT` | `http://localhost:5055/blooms_llm` | No | Blooms LLM service endpoint |
 
 ### Sign-in
@@ -78,7 +78,6 @@ MASTER_ENCRYPTION_KEY=your-master-key
 | `DEV_LOGIN_EMAIL` | `devuser@example.com` | No | Email of the dev-login user |
 | `DEV_LOGIN_NAME` | `Dev User` | No | Name of the dev-login user |
 | `TRUST_PROXY_HEADERS` | `False` | No | Trust `X-Forwarded-*` headers (set behind a TLS-terminating proxy so OAuth redirect URIs use https) |
-| `ASSISTANT_ENABLED` | `False` | No | Re-enable the legacy Assistants-API chat (OpenAI retired that API on 2026-08-26) |
 
 ### OpenProject Integration
 

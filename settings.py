@@ -7,10 +7,17 @@ load_dotenv()
 
 PORT = int(os.environ.get('PORT', 5055))
 
-GPT_MODEL_ID=os.environ.get('GPT_MODEL_ID', 'gpt-4o')
-GPT_ASSISTANT_NAME=os.environ.get('GPT_ASSISTANT_NAME', "Interactive Learning Companion")
+# OpenAI model for the assistant and other LLM features. gpt-4o is deprecated (API shutdown
+# 2027-01-14); gpt-6-luna is OpenAI's recommended replacement.
+GPT_MODEL_ID = os.environ.get('GPT_MODEL_ID', 'gpt-6-luna')
+# Reasoning effort for reasoning models (none/low/medium/high/...). Set empty for
+# non-reasoning models such as gpt-4o, which reject the parameter.
+ASSISTANT_REASONING_EFFORT = os.environ.get('ASSISTANT_REASONING_EFFORT', 'low') or None
+# How many earlier messages of a lesson chat are sent as context.
+ASSISTANT_HISTORY_MESSAGES = int(os.environ.get('ASSISTANT_HISTORY_MESSAGES', 20))
 
-SYSTEM_PROMPT=os.environ.get('SYSTEM_PROMPT', "You are a personal tutor specializing in mathematics and science. Provide clear, step-by-step explanations to help students understand concepts. When appropriate, use diagrams or examples to illustrate points.")
+# Overrides the assistant's default tutor instructions (lib/assistant/prompts.py) when set.
+SYSTEM_PROMPT = os.environ.get('SYSTEM_PROMPT') or None
 
 HOST='0.0.0.0'
 DEBUG=os.environ.get('DEBUG', 'False').lower() in ('true', '1', 't')
@@ -57,11 +64,6 @@ OPENPROJECT_API_KEY = os.environ.get("OPENPROJECT_API_KEY")
 OPENPROJECT_URL = os.environ.get("OPENPROJECT_URL")
 
 
-DEFAULT_ASSISTANT_ID = "asst_X0dIT6aOTHFQgJNE923sjv8E"
-
-# The chat assistant uses OpenAI's Assistants API, retired 2026-08-26; off until it is
-# ported to the Responses API.
-ASSISTANT_ENABLED = os.environ.get('ASSISTANT_ENABLED', 'False').lower() in ('true', '1', 't')
 
 REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
 REDIS_PORT = int(os.environ.get("REDIS_PORT", 6379))
