@@ -277,7 +277,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // On page load, try DB first, fallback to localStorage
-    loadChatFromDB();
+    // In preview (a teacher viewing as a student) there's no chat to show.
+    if (!lessonData.preview) loadChatFromDB();
 
     // --- Chat UI logic below ---
     

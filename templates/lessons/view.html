@@ -20,7 +20,22 @@
 {% endblock %}
 
 {% block content %}
-    <div class="lesson-container">
+    {% if preview %}
+    <div class="preview-banner" role="status">
+        <div>
+            <strong>Preview</strong>: this is the lesson as students see it. Progress, notes and the
+            assistant are read-only here.
+            <span class="preview-status {{ 'published' if lesson.published else 'draft' }}">
+                {{ 'Published' if lesson.published else 'Draft: not visible to students yet' }}
+            </span>
+        </div>
+        <div class="preview-actions">
+            <a href="{{ url_for('edit_lesson', lesson_id=lesson.id) }}" class="btn btn-outline">Back to editor</a>
+            <a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}" class="btn btn-outline">Exit preview</a>
+        </div>
+    </div>
+    {% endif %}
+    <div class="lesson-container{% if preview %} is-preview{% endif %}">
         <div class="lesson-main">
             <div class="lesson-header">
                 <div class="lesson-title-section">
@@ -87,7 +102,7 @@
                     </div>
 
                     <button type="button" class="btn-progress" data-action="mark-complete"
-                            {% if user_progress.completed %}disabled{% endif %}>
+                            {% if user_progress.completed or preview %}disabled{% endif %}>
                         {% if user_progress.completed %}
                             <i class="icon-check"></i> Completed
                         {% else %}
@@ -165,10 +180,11 @@
                                                 <span class="attachment-type">{{ attachment.type }}</span>
                                             </div>
                                         </div>
-                                        <a href="{{ url_for('download_attachment', attachment_id=attachment.id) }}"
-                                           class="btn-download" download>
+                                        {% if attachment.url %}
+                                        <a href="{{ attachment.url }}" class="btn-download" download>
                                             <i class="icon-download"></i> Download
                                         </a>
+                                        {% endif %}
                                     </div>
                                 {% endfor %}
                             </div>
@@ -182,7 +198,7 @@
                                 {% for related in lesson.related_lessons %}
                                     <div class="related-lesson-card">
                                         <h3 class="related-lesson-title">
-                                            <a href="{{ url_for('lesson', lesson_id=related.id) }}">
+                                            <a href="{{ url_for('view_lesson', lesson_id=related.id) }}">
                                                 {{ related.title }}
                                             </a>
                                         </h3>
@@ -287,7 +303,7 @@
             <div class="lesson-footer">
                 <div class="lesson-navigation">
                     {% if prev_lesson %}
-                        <a href="{{ url_for('lesson', lesson_id=prev_lesson.id) }}" class="nav-button prev">
+                        <a href="{{ url_for('view_lesson', lesson_id=prev_lesson.id) }}" class="nav-button prev">
                             <i class="icon-arrow-left"></i>
                             <div class="nav-content">
                                 <div class="nav-label">Previous Lesson</div>
@@ -299,7 +315,7 @@
                     {% endif %}
 
                     {% if next_lesson %}
-                        <a href="{{ url_for('lesson', lesson_id=next_lesson.id) }}" class="nav-button next">
+                        <a href="{{ url_for('view_lesson', lesson_id=next_lesson.id) }}" class="nav-button next">
                             <div class="nav-content">
                                 <div class="nav-label">Next Lesson</div>
                                 <div class="nav-title">{{ next_lesson.title }}</div>
@@ -370,7 +386,7 @@
                 </div>
 
                 <div class="notes-textarea-wrapper">
-                    <textarea id="user-notes" class="notes-textarea enhanced" required>{{ user_notes }}</textarea>
+                    <textarea id="user-notes" class="notes-textarea enhanced" required {% if preview %}disabled{% endif %}>{{ user_notes }}</textarea>
                     <label for="user-notes" class="notes-label">Take notes as you learn...</label>
                 </div>
 
@@ -420,10 +436,14 @@
             <div class="sidebar-card chat-card">
                 <div class="card-header">
                     <h3 class="sidebar-title">Learning Assistant</h3>
+                    {% if not preview %}
                     <button type="button" id="clear-chat" class="btn-small btn-outline" title="Clear chat history">Clear</button>
+                    {% endif %}
                 </div>
                 
-                {% if not user.has_api_key %}
+                {% if preview %}
+                <p class="chat-preview-note">Students can ask the assistant about this lesson here.</p>
+                {% elif not user.has_api_key %}
                 <div class="chat-warning">
                     <i class="icon-warning"></i>
                     <p>You need to configure your OpenAI API key to use the chat assistant.</p>
@@ -435,7 +455,7 @@
                     <!-- Chat messages will appear here -->
                 </div>
                 
-                <form id="question-form" class="question-form" {% if not user.has_api_key %}style="display: none;"{% endif %}>
+                <form id="question-form" class="question-form" {% if preview or not user.has_api_key %}style="display: none;"{% endif %}>
                     <div class="input-group">
                         <textarea id="question-text" class="question-textarea"
                                   placeholder="Ask a question about this lesson..." rows="3"></textarea>
@@ -461,7 +481,8 @@
     // Pass lesson data to JavaScript
     const lessonData = {
         id: "{{ lesson.id }}",
-        title: "{{ lesson.title | e }}"
+        title: {{ lesson.title | tojson }},
+        preview: {{ 'true' if preview else 'false' }}
     };
     
     const generateAudioBtn = document.getElementById('generate-audio-presentation');
