@@ -1,124 +1,171 @@
-""""""
-import base64
-import requests
-from flask import request, session, redirect, url_for, render_template_string
-from urllib import parse
-from settings import COGNITO_DOMAIN, CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, LOGOUT_URI
+"""Sign-in: Flask-Login sessions, Google via OpenID Connect (Authlib), and a dev login.
+
+Replaces the AWS Cognito hosted-UI flow. Sign-in methods:
+
+* Google  -- enabled when GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set.
+* Dev     -- enabled with ENABLE_DEV_LOGIN=True; signs straight in as a local user.
+             For local development only.
+
+Each method maps to a user through `UserIdentity`, so adding another (e.g. email and
+password) later is a new provider name, not a schema change.
+
+Compatibility: most routes read the signed-in user from the ``session['user']`` dict
+(``sub``, ``email``, ``name``, ``mode``, ``has_api_key``). `_sign_in` keeps that dict in
+step with Flask-Login, so those routes work unchanged.
+"""
 import logging
+
+from authlib.integrations.flask_client import OAuth
+from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask_login import LoginManager, current_user, login_user, logout_user
+
+from database import db
+from models.user import User, UserIdentity
+from settings import (DEV_LOGIN_EMAIL, DEV_LOGIN_NAME, ENABLE_DEV_LOGIN, GOOGLE_CLIENT_ID,
+                      GOOGLE_CLIENT_SECRET)
+
 logger = logging.getLogger(__name__)
 
-def auth_callback_route():
-    # Handle error returned from Cognito
-    error = request.args.get('error')
-    error_description = request.args.get('error_description')
+login_manager = LoginManager()
+oauth = OAuth()
 
-    if error:
-        decoded_description = parse.unquote(error_description or '')
-        logger.warning("Cognito auth error: %s - %s", error, decoded_description)
-        return render_template_string(
-            "<h2>Authentication Error</h2><p>{{ error }}</p><p>{{ description }}</p>",
-            error=error,
-            description=decoded_description
-        ), 400
+GOOGLE_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
 
-    code = request.args.get('code')
+# Endpoints reachable without signing in. Everything else requires a signed-in user.
+PUBLIC_ENDPOINTS = {'index', 'login', 'dev_login', 'google_login', 'google_callback', 'logout',
+                    'static', 'csrf_token'}
 
-    token_url = f'https://{COGNITO_DOMAIN}/oauth2/token'
 
-    auth_string = f'{CLIENT_ID}:{CLIENT_SECRET}'
-    auth_header = base64.b64encode(auth_string.encode('utf-8')).decode('utf-8')
+@login_manager.user_loader
+def _load_user(user_id):
+    return db.session.get(User, int(user_id))
 
-    headers = {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Authorization': f'Basic {auth_header}'
+
+def _session_user(user: User, mode: str | None = None) -> dict:
+    return {
+        'sub': user.sub,
+        'email': user.email,
+        'name': user.name,
+        'mode': mode or session.get('user', {}).get('mode', 'student'),
+        'has_api_key': bool(user.encrypted_api_key),
     }
 
-    body = {
-        'grant_type': 'authorization_code',
-        'client_id': CLIENT_ID,
-        'code': code,
-        'redirect_uri': REDIRECT_URI
-    }
 
-    response = requests.post(token_url, headers=headers, data=body)
-
-    if response.status_code != 200:
-        logger.error("Token exchange failed: %s - %s", response.status_code, response.text)
-        return render_template_string(
-            "<h2>Token Exchange Failed</h2><p>{{ status }}</p><pre>{{ message }}</pre>",
-            status=response.status_code,
-            message=response.text
-        ), 400
-
-    if response.status_code == 200:
-        tokens = response.json()
-
-        user_info_url = f'https://{COGNITO_DOMAIN}/oauth2/userInfo'
-        headers = {
-            'Authorization': f'Bearer {tokens["access_token"]}'
-        }
-
-        user_response = requests.get(user_info_url, headers=headers)
-
-        if user_response.status_code != 200:
-            logger.error("Failed to fetch user info: %s - %s", user_response.status_code, user_response.text)
-            return render_template_string(
-                "<h2>Failed to Fetch User Info</h2><p>{{ status }}</p><pre>{{ message }}</pre>",
-                status=user_response.status_code,
-                message=user_response.text
-            ), 400
-
-        if user_response.status_code == 200:
-            user_info = user_response.json()
-            
-            # Create or update user in database
-            from models.user import User
-            from main import db
-            
-            try:
-                user = User.create_or_update(
-                    email=user_info.get('email', ''),
-                    name=user_info.get('name', ''),
-                    sub=user_info.get('sub', '')
-                )
-
-                # Google Calendar sync: create/find dedicated calendar and store ID
-                if not user.google_calendar_id:
-                    try:
-                        from lib.apis.google_agenda import get_or_create_app_calendar
-                        calendar_id = get_or_create_app_calendar()
-                        user.google_calendar_id = calendar_id
-                        db.session.commit()
-                    except Exception as cal_err:
-                        logger.error(f"Failed to create/find Google Calendar: {cal_err}")
-                
-                # Preserve existing mode if it exists, otherwise default to student
-                existing_mode = session.get('user', {}).get('mode', 'student')
-                user_info['mode'] = existing_mode
-                user_info['has_api_key'] = bool(user.encrypted_api_key)
-                
-                session['user'] = user_info
-                return redirect(url_for('index'))
-                
-            except Exception as e:
-                logger.error("Failed to create/update user in database: %s", e)
-                # Still allow login even if database operation fails
-                existing_mode = session.get('user', {}).get('mode', 'student')
-                user_info['mode'] = existing_mode
-                user_info['has_api_key'] = False
-                session['user'] = user_info
-                return redirect(url_for('index'))
-
-    return 'Authentication Error', 400
+def _sign_in(user: User):
+    mode = session.get('user', {}).get('mode')
+    login_user(user, remember=True)
+    session['user'] = _session_user(user, mode)
+    logger.info("Signed in user %s (%s)", user.id, user.email)
 
 
-def auth_logout_route():
+def _wants_json() -> bool:
+    return (request.path.startswith('/api/') or request.is_json
+            or request.accept_mimetypes.best == 'application/json')
+
+
+def _require_login():
+    if request.endpoint in PUBLIC_ENDPOINTS or request.endpoint is None:
+        return None
+    if current_user.is_authenticated:
+        # Restored from the remember-me cookie (or an older session): rebuild the dict.
+        if session.get('user', {}).get('sub') != current_user.sub:
+            session['user'] = _session_user(current_user)
+        return None
+    session.pop('user', None)  # stale dict without a Flask-Login session
+    if _wants_json():
+        return jsonify({"error": "Sign in required"}), 401
+    return redirect(url_for('index', next=request.full_path.rstrip('?') if request.method == 'GET' else None))
+
+
+def init_auth(app):
+    login_manager.init_app(app)
+    oauth.init_app(app)
+    if GOOGLE_ENABLED:
+        oauth.register(
+            name='google',
+            client_id=GOOGLE_CLIENT_ID,
+            client_secret=GOOGLE_CLIENT_SECRET,
+            server_metadata_url='https://accounts.google.com/.well-known/openid-configuration',
+            client_kwargs={'scope': 'openid email profile'},
+        )
+    if ENABLE_DEV_LOGIN:
+        logger.warning("Dev login is ENABLED: anyone who can reach this server can sign in.")
+
+    app.before_request(_require_login)
+
+    @app.context_processor
+    def _auth_context():
+        return {'google_login_enabled': GOOGLE_ENABLED, 'dev_login_enabled': ENABLE_DEV_LOGIN}
+
+    app.add_url_rule('/login', 'login', login)
+    app.add_url_rule('/login/dev', 'dev_login', dev_login)
+    app.add_url_rule('/login/google', 'google_login', google_login)
+    app.add_url_rule('/auth/google/callback', 'google_callback', google_callback)
+    app.add_url_rule('/logout', 'logout', logout)
+
+
+def _safe_next(target: str | None) -> str:
+    # Only allow local paths, to avoid open redirects.
+    if target and target.startswith('/') and not target.startswith('//'):
+        return target
+    return url_for('index')
+
+
+def login():
+    """Pick a sign-in method: straight to Google if it's the only one, else the landing page."""
+    if current_user.is_authenticated:
+        return redirect(url_for('index'))
+    nxt = request.args.get('next')
+    if GOOGLE_ENABLED and not ENABLE_DEV_LOGIN:
+        return redirect(url_for('google_login', next=nxt))
+    return redirect(url_for('index', next=nxt))
+
+
+def dev_login():
+    if not ENABLE_DEV_LOGIN:
+        abort(404)
+    user = UserIdentity.sign_in('dev', DEV_LOGIN_EMAIL, DEV_LOGIN_EMAIL, DEV_LOGIN_NAME)
+    _sign_in(user)
+    return redirect(_safe_next(request.args.get('next')))
+
+
+def google_login():
+    if not GOOGLE_ENABLED:
+        abort(404)
+    session['login_next'] = _safe_next(request.args.get('next'))
+    return oauth.google.authorize_redirect(url_for('google_callback', _external=True))
+
+
+def google_callback():
+    if not GOOGLE_ENABLED:
+        abort(404)
+    if request.args.get('error'):
+        logger.warning("Google sign-in error: %s", request.args.get('error'))
+        flash('Google sign-in was cancelled or failed.', 'error')
+        return redirect(url_for('index'))
+    try:
+        token = oauth.google.authorize_access_token()  # verifies state and the ID token
+    except Exception:
+        logger.exception("Google token exchange failed")
+        flash('Google sign-in failed. Please try again.', 'error')
+        return redirect(url_for('index'))
+
+    info = token.get('userinfo') or {}
+    try:
+        user = UserIdentity.sign_in(
+            'google', info['sub'], info.get('email', ''), info.get('name', ''),
+            email_verified=bool(info.get('email_verified')),
+        )
+    except ValueError as e:
+        flash(str(e), 'error')
+        return redirect(url_for('index'))
+    _sign_in(user)
+    return redirect(session.pop('login_next', None) or url_for('index'))
+
+
+def logout():
+    # Clear first: logout_user() then marks the remember-me cookie for deletion in the
+    # (new) session; clearing afterwards would drop that mark and keep the user signed in.
     session.clear()
-
-    logout_url = (
-        f'https://{COGNITO_DOMAIN}/logout?'
-        f'client_id={CLIENT_ID}&'
-        f'logout_uri={parse.quote(LOGOUT_URI)}'
-    )
-
-    return redirect(logout_url)
+    logout_user()
+    return redirect(url_for('index'))

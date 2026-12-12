@@ -78,12 +78,11 @@ DEBUG=False
 # Master Encryption Key
 MASTER_ENCRYPTION_KEY=your-super-secret-master-key
 
-# AWS Cognito Configuration
-AWS_REGION=us-east-1
-COGNITO_DOMAIN=your-cognito-domain
-USER_POOL_ID=your-user-pool-id
-USER_POOL_CLIENT_ID=your-client-id
-USER_POOL_CLIENT_SECRET=your-client-secret
+# Google sign-in (redirect URI: https://<your domain>/auth/google/callback)
+GOOGLE_CLIENT_ID=your-google-client-id
+GOOGLE_CLIENT_SECRET=your-google-client-secret
+# Behind a TLS-terminating proxy / ingress
+TRUST_PROXY_HEADERS=True
 
 # Domain Configuration
 HOST=your-domain.com
@@ -156,13 +155,11 @@ redis:
   port: 6379
 
 auth:
-  cognito:
-    userPoolId: your-user-pool-id
-    userPoolClientId: your-client-id
-    cognitoDomain: your-cognito-domain
+  google:
+    clientId: your-google-client-id
     secret:
-      name: cognito-secret
-      userPoolClientSecret: your-client-secret
+      name: google-oauth-secret
+      clientSecret: your-google-client-secret
 
 openai:
   secret:
@@ -254,7 +251,7 @@ For simpler deployments, use Docker Compose:
 
 1. **Install Dependencies**
    ```bash
-   pip install -r requirements.txt
+   uv sync --frozen --no-dev --group prod
    ```
 
 2. **Set up Systemd Service**
@@ -434,4 +431,4 @@ kubectl rollout status deployment/flask -n autodidact
 - [Kubernetes Documentation](https://kubernetes.io/docs/)
 - [Helm Documentation](https://helm.sh/docs/)
 - [Flask Documentation](https://flask.palletsprojects.com/)
-- [PostgreSQL Documentation](https://www.postgresql.org/docs/) 
+- [PostgreSQL Documentation](https://www.postgresql.org/docs/) 

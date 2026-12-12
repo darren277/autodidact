@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-PORT = os.environ.get('PORT', 5000)
+PORT = int(os.environ.get('PORT', 5055))
 
 GPT_MODEL_ID=os.environ.get('GPT_MODEL_ID', 'gpt-4o')
 GPT_ASSISTANT_NAME=os.environ.get('GPT_ASSISTANT_NAME', "Interactive Learning Companion")
@@ -28,24 +28,27 @@ POSTGRES_USER = os.environ.get('POSTGRES_USER', 'myusername')
 POSTGRES_PASS = os.environ.get('POSTGRES_PASS', 'mypassword')
 POSTGRES_DB = os.environ.get('POSTGRES_DB', 'autodidact')
 
-APP_SECRET_KEY = os.environ.get('FLASK_APP_SECRET', 'some super secret key that is changed before deployment')
+# psycopg2 (not psycopg 3): much of the code passes IDs as strings (URL params, form fields),
+# which psycopg2 leaves for Postgres to coerce and psycopg 3 rejects as varchar.
+DATABASE_URI = f'postgresql+psycopg2://{POSTGRES_USER}:{POSTGRES_PASS}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}'
+
+# FLASK_APP_SECRET locally; the Helm chart sets APP_SECRET_KEY. Both are accepted.
+APP_SECRET_KEY = os.environ.get('FLASK_APP_SECRET') or os.environ.get('APP_SECRET_KEY') or 'some super secret key that is changed before deployment'
 
 # Master key for encrypting API keys - should be a strong, random key in production
 MASTER_ENCRYPTION_KEY = os.environ.get('MASTER_ENCRYPTION_KEY', 'your-super-secret-master-key-change-this-in-production')
 
 
-# AWS Cognito Configuration
-AWS_REGION = os.environ.get('AWS_REGION', 'us-east-1')
-COGNITO_DOMAIN = os.environ.get('COGNITO_DOMAIN', 'your-domain')
-USER_POOL_ID = os.environ.get('USER_POOL_ID', 'your-user-pool-id')
-CLIENT_ID = os.environ.get('USER_POOL_CLIENT_ID', 'your-app-client-id')
-CLIENT_SECRET = os.environ.get('USER_POOL_CLIENT_SECRET', 'your-app-client-secret')
-
-
-REDIRECT_URI = 'http://localhost:5055/callback' if DEBUG else 'https://autodidact.apphosting.services/callback'
-COGNITO_LOGIN_URL = f'https://{COGNITO_DOMAIN}/oauth2/authorize?client_id={CLIENT_ID}&response_type=code&scope=openid+email+profile&redirect_uri={REDIRECT_URI}&identity_provider=Google'
-
-LOGOUT_URI = "http://localhost:5055/" if DEBUG else "https://autodidact.apphosting.services/"
+# Sign-in (see routes/auth.py)
+# Google: set both to enable "Sign in with Google". Redirect URI: <app URL>/auth/google/callback
+GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
+GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET', '')
+# Set when running behind a TLS-terminating proxy (e.g. the k8s ingress).
+TRUST_PROXY_HEADERS = os.environ.get('TRUST_PROXY_HEADERS', 'False').lower() in ('true', '1', 't')
+# Dev login: signs in without a provider. Local development only.
+ENABLE_DEV_LOGIN = os.environ.get('ENABLE_DEV_LOGIN', 'False').lower() in ('true', '1', 't')
+DEV_LOGIN_EMAIL = os.environ.get('DEV_LOGIN_EMAIL', 'devuser@example.com')
+DEV_LOGIN_NAME = os.environ.get('DEV_LOGIN_NAME', 'Dev User')
 
 BLOOMS_LLM_ENDPOINT = os.environ.get('BLOOMS_LLM_ENDPOINT', 'http://localhost:5055/blooms_llm')
 
@@ -55,6 +58,10 @@ OPENPROJECT_URL = os.environ.get("OPENPROJECT_URL")
 
 
 DEFAULT_ASSISTANT_ID = "asst_X0dIT6aOTHFQgJNE923sjv8E"
+
+# The chat assistant uses OpenAI's Assistants API, retired 2026-08-26; off until it is
+# ported to the Responses API.
+ASSISTANT_ENABLED = os.environ.get('ASSISTANT_ENABLED', 'False').lower() in ('true', '1', 't')
 
 REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
 REDIS_PORT = int(os.environ.get("REDIS_PORT", 6379))

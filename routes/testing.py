@@ -57,27 +57,3 @@ def test_dashboard_minimal_route():
     return render_template('dashboard_test.html',
                            user={'name': 'Test User'},
                            **test_data)
-
-
-def create_test_user_route():
-    """Create the test user in the database"""
-    try:
-        from models.user import User
-
-        # Create the test user that matches the session
-        user = User.create_or_update(
-            email="devuser@example.com",
-            name="Dev User",
-            sub="local-dev-user-id"
-        )
-
-        return {
-            'success': True,
-            'user_created': user.id,
-            'message': f'User created/updated: {user.name} (ID: {user.id})'
-        }
-    except Exception as e:
-        return {
-            'success': False,
-            'error': str(e)
-        }

@@ -4,16 +4,21 @@
 from database import db
 from datetime import datetime
 import os
+import uuid
+from flask_login import UserMixin
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 import base64
 
-class User(db.Model):
+class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     email = db.Column(db.String(120), unique=True, nullable=False)
     name = db.Column(db.String(100), nullable=False)
-    sub = db.Column(db.String(100), unique=True, nullable=False)  # Cognito sub
+    # The app's own stable user key (used throughout as session['user']['sub']).
+    # New users get a random UUID; users from the Cognito era keep their old Cognito sub.
+    # Sign-in methods map to a user through UserIdentity, not through this column.
+    sub = db.Column(db.String(100), unique=True, nullable=False, default=lambda: uuid.uuid4().hex)
     encrypted_api_key = db.Column(db.Text, nullable=True)
     salt = db.Column(db.Text, nullable=True)  # Store as base64 string
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -97,7 +102,7 @@ class User(db.Model):
 
     @classmethod
     def find_by_sub(cls, sub):
-        """Find user by Cognito sub"""
+        """Find user by the app's user key (see `sub` above)"""
         return cls.query.filter_by(sub=sub).first()
 
     @classmethod
@@ -298,3 +303,52 @@ class CalendarEvent(db.Model):
         db.session.add(event)
         db.session.commit()
         return event
+
+
+class UserIdentity(db.Model):
+    """One way of signing in to a user account: ("google", <Google sub>), ("dev", "dev"), ...
+
+    A user can have several (e.g. Google plus, later, email/password); each
+    (provider, subject) pair belongs to exactly one user.
+    """
+    __tablename__ = 'user_identity'
+    __table_args__ = (db.UniqueConstraint('provider', 'subject', name='uq_user_identity_provider_subject'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    provider = db.Column(db.String(32), nullable=False)
+    subject = db.Column(db.String(255), nullable=False)
+    email = db.Column(db.String(255), nullable=True)  # as reported by the provider at last sign-in
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    last_login_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    user = db.relationship('User', backref=db.backref('identities', cascade='all, delete-orphan', passive_deletes=True))
+
+    @classmethod
+    def sign_in(cls, provider: str, subject: str, email: str, name: str, email_verified: bool = False) -> User:
+        """Return the user for this identity, creating or linking one if needed.
+
+        Lookup order: an existing identity; else (only if the provider verified the email)
+        an existing user with that email, which gets this identity linked, e.g. a user
+        created through Cognito signing in with Google for the first time; else a new user.
+        """
+        identity = cls.query.filter_by(provider=provider, subject=subject).first()
+        if identity:
+            user = identity.user
+        else:
+            user = User.find_by_email(email) if (email and email_verified) else None
+            if user is None:
+                if email and User.find_by_email(email):
+                    raise ValueError(f"An account already uses {email}, and {provider} did not verify it.")
+                user = User(email=email, name=name or email)
+                db.session.add(user)
+                db.session.flush()
+            identity = cls(user_id=user.id, provider=provider, subject=subject)
+            db.session.add(identity)
+
+        identity.email = email
+        identity.last_login_at = datetime.utcnow()
+        if name and not user.name:
+            user.name = name
+        db.session.commit()
+        return user

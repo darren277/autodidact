@@ -4,10 +4,15 @@ import threading
 from flask import request, jsonify, Response, session
 
 from lib.assistant.main import AssistantHandler
-from settings import DEFAULT_ASSISTANT_ID
+from settings import DEFAULT_ASSISTANT_ID, ASSISTANT_ENABLED
 
 
 def ask_route(r):
+    if not ASSISTANT_ENABLED:
+        # Built on OpenAI's Assistants API (threads/runs), which OpenAI shut down on
+        # 2026-08-26. Needs porting to the Responses API before it can run again.
+        return jsonify({"error": "The AI assistant is temporarily unavailable while it is "
+                                 "migrated from OpenAI's retired Assistants API."}), 503
     # Extract question from form or JSON data
     if request.is_json:
         data = request.get_json()

@@ -6,13 +6,20 @@ from openai import OpenAI
 
 from settings import *
 
-client = OpenAI()
+class _LazyClient:
+    """Created on first use, so importing this module doesn't require OPENAI_API_KEY."""
+    _client = None
 
-client = OpenAI()
+    def __getattr__(self, name):
+        if _LazyClient._client is None:
+            _LazyClient._client = OpenAI()
+        return getattr(_LazyClient._client, name)
+
+
+client = _LazyClient()
 
 from settings import SYSTEM_PROMPT
 
-print(SYSTEM_PROMPT)
 
 # tools = [
 #     content_rerieval_tool,

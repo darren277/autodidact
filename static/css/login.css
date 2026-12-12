@@ -89,3 +89,7 @@ h1 {
 .save-btn:hover {
     background-color: #388E3C;
 }
+a.google-btn { color: inherit; text-decoration: none; }
+.google-btn + .google-btn { margin-top: 10px; }
+.dev-login-btn { border-style: dashed; color: #555; }
+.login-error { color: #b00020; }

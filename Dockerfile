@@ -1,47 +1,26 @@
 FROM python:3.12-slim
 
-ENV FLASK_APP=app.py
-ENV PYTHONUNBUFFERED=1
-ENV PORT=5000
+ENV PYTHONUNBUFFERED=1 \
+    PORT=5000 \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /app
 
+RUN pip install --no-cache-dir uv
 
-# Install Postgres connector
-RUN apt-get update && apt-get install -y \
-    libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
+# Dependencies first (cached unless pyproject/uv.lock change). psycopg2-binary needs no build tools.
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --group prod
 
-ENV POSTGRESQL_CFLAGS="-I/usr/include/postgresql"
-ENV POSTGRESQL_LDFLAGS="-L/usr/lib/x86_64-linux-gnu -lpq"
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
-
-RUN pip install --upgrade pip
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-RUN pip install psycopg2
-
-# Copy the application code
 COPY ./lib ./lib
 COPY ./models ./models
 COPY ./routes ./routes
 COPY ./utils ./utils
 COPY ./static ./static
 COPY ./templates ./templates
-COPY ./settings.py .
-COPY ./database.py .
-COPY ./manage.py .
-COPY ./logger.py .
-COPY ./main.py .
-COPY ./wsgi.py .
+COPY ./settings.py ./database.py ./manage.py ./logger.py ./main.py ./wsgi.py ./
 
 EXPOSE 5000
-
-RUN pip install gunicorn
 
 CMD ["gunicorn", "-b", "0.0.0.0:5000", "wsgi:app"]

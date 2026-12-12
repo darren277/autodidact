@@ -26,59 +26,36 @@ I hope to add more educational theory to the knowledge base in this project over
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Python 3.12+
-- PostgreSQL 12+
-- Redis 6+
-- ~~OpenAI API Key~~ (Optional - added via `settings` page from the app itself)
-  - Get your API key from: https://platform.openai.com/api-keys
+- [uv](https://docs.astral.sh/uv/) (manages Python 3.12+ and dependencies)
+- Docker (for local Postgres and Redis)
+- OpenAI API key: optional, each user adds their own on the Settings page
 
 ### Installation
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/darren277/autodidact.git
-   cd autodidact
-   ```
+```bash
+git clone https://github.com/darren277/autodidact.git
+cd autodidact
+docker compose up -d                     # Postgres (5436) + Redis (6380)
+cp env.example .env                      # set FLASK_APP_SECRET, MASTER_ENCRYPTION_KEY
+uv sync
+uv run python manage.py create_tables
+uv run python manage.py seed_data        # optional sample data
+make dev                                 # or: uv run python wsgi.py
+```
 
-2. **Set up environment**
-   ```bash
-   # Create virtual environment
-   python -m venv .venv
-   source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-   
-   # Install dependencies
-   pip install -r requirements.txt
-   ```
+Visit http://localhost:5055 and use **Continue as dev user** (`ENABLE_DEV_LOGIN=True`), or
+set up Google sign-in: see the [Setup Guide](./docs/SETUP.md#signing-in).
 
-3. **Configure environment variables**
-   ```bash
-   # Copy and edit the environment template
-   cp env.example .env
-   # Edit .env with your configuration
-   ```
-
-4. **Set up database**
-   ```bash
-   python manage.py create_tables
-   python manage.py seed_data  # Optional: add sample data
-   ```
-
-5. **Run the application**
-   ```bash
-   make w  # Development mode
-   # or
-   python main.py
-   ```
-
-Visit http://localhost:5000 to access the application.
+> **Note:** the AI chat assistant is currently disabled. It was built on OpenAI's Assistants
+> API, which was shut down on 2026-08-26, and is being ported to the Responses API.
 
 ## 📚 Documentation
 
-- **[Setup Guide](./SETUP.md)** - Detailed setup instructions
-- **[Deployment Guide](./DEPLOYMENT.md)** - Production deployment (Kubernetes, Docker, etc.)
-- **[Environment Variables](./ENVIRONMENT_VARIABLES.md)** - Complete environment variable reference
-- **[Database Migration](./DATABASE_MIGRATION_SUMMARY.md)** - Database schema and migration details
-- **[Encryption Guide](./ENCRYPTION_README.md)** - Security and encryption implementation
+- **[Setup Guide](./docs/SETUP.md)** - Detailed setup instructions
+- **[Deployment Guide](./docs/DEPLOYMENT.md)** - Production deployment (Kubernetes, Docker, etc.)
+- **[Environment Variables](./docs/ENVIRONMENT_VARIABLES.md)** - Complete environment variable reference
+- **[Database Migration](./docs/DATABASE_MIGRATION_SUMMARY.md)** - Database schema and migration details
+- **[Encryption Guide](./docs/ENCRYPTION_README.md)** - Security and encryption implementation
 
 ## 🏗️ Architecture
 
@@ -87,7 +64,7 @@ Visit http://localhost:5000 to access the application.
 - **PostgreSQL Database** - Data persistence
 - **Redis** - Caching and session management
 - **OpenAI GPT** - AI-powered learning assistance
-- **AWS Cognito** - User authentication (production)
+- **Flask-Login + Authlib** - Sign-in with Google (OpenID Connect), plus a dev login for local use
 
 ### Key Features
 - **Course Management** - Create and organize learning content
@@ -117,6 +94,7 @@ autodidact/
 
 #### Development
 ```bash
+make dev        # Flask dev server via uv
 make w          # Run with Waitress (Windows-friendly)
 make g          # Run with Gunicorn
 python main.py  # Run directly with Flask
@@ -124,10 +102,10 @@ python main.py  # Run directly with Flask
 
 #### Database Management
 ```bash
-python manage.py create_tables    # Create database tables
-python manage.py drop_tables      # Drop all tables
-python manage.py seed_data        # Add sample data
-python manage.py show_tables      # Display table contents
+uv run python manage.py create_tables    # Create database tables
+uv run python manage.py drop_tables      # Drop all tables
+uv run python manage.py seed_data        # Add sample data
+uv run python manage.py show_tables      # Display table contents
 ```
 
 #### Docker & Kubernetes
@@ -143,7 +121,8 @@ make k8s-debug       # Debug Kubernetes deployment
 ```bash
 # Database
 POSTGRES_HOST=localhost
-POSTGRES_USER=autodidact_user
+POSTGRES_PORT=5436
+POSTGRES_USER=autodidact
 POSTGRES_PASS=your_password
 POSTGRES_DB=autodidact
 
@@ -158,7 +137,7 @@ See [Environment Variables](./docs/ENVIRONMENT_VARIABLES.md) for complete config
 
 ### Local Development
 ```bash
-make w  # Start development server
+make dev  # Start development server
 ```
 
 ### Docker
@@ -177,12 +156,11 @@ See [Deployment Guide](./docs/DEPLOYMENT.md) for detailed deployment instruction
 ## 🧪 Testing
 
 ```bash
-# Run all tests
-python -m pytest tests/
+# Run all tests (uses a separate autodidact_test database)
+uv run pytest
 
 # Run specific test files
-python -m pytest tests/test_dashboard.py
-python -m pytest tests/test_encryption.py
+uv run pytest tests/test_auth.py
 ```
 
 ## 🤝 Contributing

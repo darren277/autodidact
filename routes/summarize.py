@@ -1,7 +1,7 @@
 """"""
 import json
 
-from flask import request, jsonify
+from flask import request, jsonify, session
 
 from lib.completions.main import Completions
 
@@ -12,7 +12,11 @@ def summarize_route():
     system_prompt = data.get('systemPrompt', None)
     if not system_prompt:
         return jsonify({"error": "No system prompt provided."})
-    completions = Completions('gpt-4o', system_prompt)
+    from utils.api_key_manager import get_user_api_key
+    api_key = get_user_api_key(session['user']['sub']) if 'user' in session else None
+    if not api_key:
+        return jsonify({"error": "No OpenAI API key configured. Please set your API key in Settings."}), 400
+    completions = Completions('gpt-4o', system_prompt, api_key=api_key)
 
     user_notes = data.get('userNotes', None)
     if not user_notes:

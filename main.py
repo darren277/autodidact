@@ -10,11 +10,11 @@ from routes.api.lessons import lessons_route, lesson_route, mark_lesson_complete
 from routes.api.modules import modules_route, module_route
 from routes.api.notes import save_notes_route, get_notes_route
 from routes.assistant import ask_route, stream_route
-from routes.auth import auth_callback_route, auth_logout_route
+from routes.auth import init_auth
 from routes.convert_notes import convert_notes_route
 from routes.lo import lo_route
 from routes.summarize import summarize_route
-from routes.testing import test_dashboard_route, test_dashboard_minimal_route, create_test_user_route
+from routes.testing import test_dashboard_route, test_dashboard_minimal_route
 from routes.tts import tts_route, generate_audio_route
 from routes.user_settings import settings_route, get_google_calendars_route
 from routes.views.courses import create_course_route, edit_course_route, delete_course_route
@@ -25,8 +25,8 @@ from routes.views.notes import cornell_notes_route, digital_notebook_route, mind
     vintage_cards_route, augmented_notes_route
 from utils.convert_to_markdown import convert_to_simple_markdown
 
-from settings import REDIS_URL, ENABLE_CORS, APP_SECRET_KEY, COGNITO_LOGIN_URL, REDIS_HOST, REDIS_PORT, DEBUG, MASTER_ENCRYPTION_KEY
-from settings import POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASS, POSTGRES_DB
+from settings import REDIS_URL, ENABLE_CORS, APP_SECRET_KEY, REDIS_HOST, REDIS_PORT, DEBUG, MASTER_ENCRYPTION_KEY, TRUST_PROXY_HEADERS
+from settings import DATABASE_URI
 
 from flask_cors import CORS
 
@@ -37,7 +37,13 @@ from flask_wtf.csrf import CSRFProtect
 
 app = Flask(__name__)
 
-app.config['SQLALCHEMY_DATABASE_URI'] = f'postgresql://{POSTGRES_USER}:{POSTGRES_PASS}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}'
+if TRUST_PROXY_HEADERS:
+    # Behind a TLS-terminating proxy (k8s ingress): build https:// external URLs, which
+    # Google's OAuth redirect URI check requires.
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+app.config['SQLALCHEMY_DATABASE_URI'] = DATABASE_URI
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 # Initialize the database with the app
@@ -46,6 +52,8 @@ db.init_app(app)
 csrf = CSRFProtect(app)
 
 app.secret_key = APP_SECRET_KEY
+
+init_auth(app)  # Flask-Login + Google/dev sign-in; also requires sign-in on non-public routes
 
 if ENABLE_CORS:
     #CORS(app, supports_credentials=True)
@@ -305,34 +313,10 @@ def annotated_media(media_id):
 
 @app.route('/')
 def index():
-    if 'user' in session:
-        # Redirect to dashboard instead of rendering dashboard template directly
+    from flask_login import current_user
+    if current_user.is_authenticated:
         return redirect(url_for('dashboard'))
-    return render_template('index.html')
-
-@app.route('/login')
-def login():
-    print("DEBUG: auth_callback_route called", DEBUG)
-    if DEBUG:
-        # Simulate a user session in development mode
-        # Preserve existing mode if it exists
-        current_mode = session.get('user', {}).get('mode', 'student')
-        session['user'] = {
-            "email": "devuser@example.com",
-            "name": "Dev User",
-            "sub": "local-dev-user-id",
-            "mode": current_mode
-        }
-        return redirect(url_for('index'))
-    return redirect(COGNITO_LOGIN_URL)
-
-@app.route('/callback')
-def callback():
-    return auth_callback_route()
-
-@app.route('/logout')
-def logout():
-    return auth_logout_route()
+    return render_template('index.html', next=request.args.get('next'))
 
 @app.route('/profile')
 def profile():
@@ -402,11 +386,6 @@ def session_status():
         'user_data': session.get('user', None),
         'debug_mode': DEBUG
     }
-
-@app.route('/create-test-user')
-def create_test_user():
-    return create_test_user_route()
-
 
 @app.errorhandler(400)
 def handle_400(e):
@@ -491,4 +470,4 @@ def sync_push():
 
 @app.route('/api/google_calendars', methods=['GET'])
 def get_google_calendars():
-    return get_google_calendars_route()
+    return get_google_calendars_route()
