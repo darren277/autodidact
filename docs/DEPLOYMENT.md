@@ -57,7 +57,7 @@ Create a production `.env` file with the following variables:
 NAMESPACE=autodidact
 DOCKER_REGISTRY=your-account.dkr.ecr.us-east-1.amazonaws.com
 FLASK_IMAGE=autodidact_flask
-FLASK_VERSION=latest
+IMAGE_TAG=latest
 FLASK_PORT=5000
 
 # Database Configuration
@@ -431,4 +431,4 @@ kubectl rollout status deployment/flask -n autodidact
 - [Kubernetes Documentation](https://kubernetes.io/docs/)
 - [Helm Documentation](https://helm.sh/docs/)
 - [Flask Documentation](https://flask.palletsprojects.com/)
-- [PostgreSQL Documentation](https://www.postgresql.org/docs/) 
+- [PostgreSQL Documentation](https://www.postgresql.org/docs/) 

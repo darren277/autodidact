@@ -46,8 +46,8 @@ create-repo:
 	aws ecr create-repository --repository-name $(FLASK_IMAGE) --region us-east-1 || true
 
 docker-flask:
-	docker build --build-arg PORT=$(FLASK_PORT) -t $(DOCKER_REGISTRY)/$(FLASK_IMAGE):$(FLASK_VERSION) -f Dockerfile .
-	docker push $(DOCKER_REGISTRY)/$(FLASK_IMAGE):$(FLASK_VERSION)
+	docker build --build-arg PORT=$(FLASK_PORT) -t $(DOCKER_REGISTRY)/$(FLASK_IMAGE):$(IMAGE_TAG) -f Dockerfile .
+	docker push $(DOCKER_REGISTRY)/$(FLASK_IMAGE):$(IMAGE_TAG)
 
 
 # Kubernetes and Helm
