@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}Quizzes | Educational Platform{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/quiz.css') }}">
+{% endblock %}
+
+{% block breadcrumb %}
+    <span><a href="{{ url_for('dashboard') }}">Dashboard</a></span>
+    <span>Quizzes</span>
+{% endblock %}
+
+{% block page_title %}Quizzes{% endblock %}
+
+{% block content %}
+<div class="quiz-page">
+    <p class="quiz-intro">
+        Quiz yourself on a deck. Cards you miss come back later in the run, so a deck is
+        finished only once you've answered every card correctly.
+    </p>
+
+    {% if unfinished %}
+    <h2>Continue</h2>
+    <div class="quiz-unfinished">
+        {% for attempt in unfinished %}
+        <a class="quiz-continue" href="{{ url_for('quiz.run', attempt_id=attempt.id) }}">
+            <span class="quiz-deck-name">{{ attempt.deck.name }}</span>
+            <span class="quiz-meta">{{ modes.get(attempt.mode, attempt.mode) }} · started {{ attempt.started_at.strftime('%b %d, %H:%M') }}</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <h2>Decks</h2>
+    {% if decks %}
+    <div class="quiz-decks">
+        {% for deck in decks %}
+        {% set h = history.get(deck.id) %}
+        <div class="quiz-deck-card">
+            <div class="quiz-deck-head">
+                <h3>{{ deck.name }}</h3>
+                <span class="quiz-badge">{{ 'Questions' if deck.kind == 'questions' else 'Prompt / answer' }}</span>
+            </div>
+            {% if deck.description %}<p class="quiz-description">{{ deck.description }}</p>{% endif %}
+            <p class="quiz-meta">
+                {{ counts.get(deck.id, 0) }} cards ·
+                {% if h %}
+                    {{ "%.0f"|format(h.accuracy * 100) }}% of {{ h.answers }} answers correct, last {{ h.last.strftime('%b %d') }}
+                {% else %}
+                    not tried yet
+                {% endif %}
+            </p>
+            {% if counts.get(deck.id, 0) %}
+            <div class="quiz-start">
+                {% for mode, label in modes.items() %}
+                <form method="post" action="{{ url_for('quiz.start', slug=deck.slug) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="mode" value="{{ mode }}">
+                    <button type="submit" class="btn {{ 'btn-primary' if loop.first else 'btn-outline' }}">{{ label }}</button>
+                </form>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="quiz-empty">
+        <p>No decks yet. Add JSON deck files to <code>decks/</code> and run
+           <code>python manage.py import_decks</code> (see docs/QUIZZES.md).</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

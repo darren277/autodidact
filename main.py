@@ -75,6 +75,10 @@ if ENABLE_CORS:
 app.config["REDIS_URL"] = REDIS_URL
 
 r = redis.StrictRedis(host=REDIS_HOST, port=REDIS_PORT, db=0)
+app.extensions['redis'] = r  # for blueprints (e.g. quiz runs)
+
+from routes.quiz import bp as quiz_bp  # noqa: E402
+app.register_blueprint(quiz_bp)
 
 #app.register_blueprint(sse, url_prefix='/stream')
 

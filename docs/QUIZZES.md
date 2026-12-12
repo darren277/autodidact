@@ -5,8 +5,19 @@ Quiz decks, the quiz engine and answer history, merged in from the standalone
 show-and-recall cards; this is for quizzing: multiple choice, typed answers and
 multi-answer questions, with missed cards coming back until they're answered correctly.
 
-Status: engine, tables and deck import are in. Quiz pages and the API come next (live
-quiz state will be kept in Redis so it works across gunicorn workers).
+## Using it
+
+**Quizzes** in the sidebar (`/quizzes`) lists the shared decks and your own, with your
+accuracy on each and any unfinished runs to continue. Start a deck in one of two modes:
+
+- **Multiple choice**: pick an option (or press its letter key). Pair decks get options
+  drawn from the other cards' answers; question decks use their own.
+- **Type the answer**: case and spacing don't matter; for question cards, typing either
+  the letter or the answer text works.
+
+Multi-answer questions: select every correct option, then submit (or press Enter).
+A missed card stays in the deck and gets an extra copy, so it has to be answered
+correctly twice. At the end you get your score and the cards worth another look.
 
 ## Deck files
 
@@ -50,6 +61,30 @@ in place and keeps their ids and answer history. Cards removed from a file are r
 | `lib/quiz/engine.py` | `FlashcardDeck`, `Card`, `Deal`: dealing, option generation, scoring, re-queueing misses, stats. No Flask or DB imports. `to_state()` / `from_state()` round-trip a run through JSON. |
 | `lib/quiz/decks.py` | JSON parsing and the upserting import. |
 | `models/quiz.py` | `Deck`, `DeckCard`, `QuizAttempt`, `QuizAnswer`. |
+| `lib/quiz/runs.py` | Live run state in Redis (see below). |
+| `routes/quiz.py` | Pages and the JSON API. |
+| `templates/quiz/`, `static/js/quiz-run.js`, `static/css/quiz.css` | The quiz pages. |
+
+## Runs and the API
+
+Each run is a `QuizAttempt` with its own URL (`/quizzes/run/<attempt id>`), so several can
+be open at once and an unfinished one can be continued later. The engine's state for a
+run lives in Redis (`quiz:run:<id>`, 7-day expiry), not in process memory, so any
+gunicorn worker can serve the next request. Answers are processed under a per-run Redis
+lock (`quiz:lock:<id>`), so a double-submit can't score a card twice. Every answer is
+written to `quiz_answer` immediately; when a run finishes its Redis state is deleted and
+the summary is computed from those rows. If a run's Redis state expires before it's
+finished, that run can't be continued (its recorded answers are kept).
+
+| Endpoint | |
+|----------|---|
+| `POST /quizzes/<slug>/start` | Form: `mode` (`buttons`/`textbox`), optional `repeats` (1-5). Redirects to the run. |
+| `GET /api/quiz/<id>/card` | The card on screen (deals one if needed). |
+| `POST /api/quiz/<id>/answer` | `{"answer": "B" or ["A","C"] or "typed text", "response_ms": 1234}` |
+
+Responses: `{"card": {"question", "options": [{"key","text"}] or null, "multi"}, "done",
+"stats", "result"?, "summary"?}`. Errors are `409` for an expired run (`"expired": true`),
+a busy lock, or a finished run; `404` for someone else's run.
 
 ## Tables
 
