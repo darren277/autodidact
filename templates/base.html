@@ -87,6 +87,16 @@
 
         <h1 class="page-title">{% block page_title %}Welcome to the Learning Platform{% endblock %}</h1>
 
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-messages" role="status">
+            {% for category, message in messages %}
+            <div class="flash flash-{{ category if category in ('success', 'error', 'warning') else 'info' }}">{{ message }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
         <div class="content-card">
             {% block content %}
             <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nullam varius massa vitae semper consectetur. Proin lobortis, nunc nec vehicula posuere, turpis velit scelerisque nisi, et convallis lectus massa eget eros.</p>

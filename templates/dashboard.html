@@ -50,6 +50,9 @@
             <h3>Achievements</h3>
             <p><span class="badge">{{ achievements.modules_completed|default(0) }}</span> Modules completed</p>
             <p><span class="badge">{{ achievements.quizzes_passed|default(0) }}</span> Quizzes passed</p>
+            {% if cards_due %}
+            <p><span class="badge">{{ cards_due }}</span> <a href="{{ url_for('quiz.index') }}#review">Cards due for review</a></p>
+            {% endif %}
         </div>
     </div>
 

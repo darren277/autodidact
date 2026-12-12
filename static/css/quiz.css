@@ -74,3 +74,36 @@
 .quiz-back { margin-top: 20px; }
 .quiz-lesson-card .quiz-start { flex-direction: column; align-items: stretch; }
 .quiz-lesson-card .quiz-start .btn { width: 100%; }
+
+/* spaced-repetition review panel */
+.quiz-review { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+               border: 1px solid var(--border-color); border-radius: 8px; padding: 14px 18px; margin: 0 0 20px; background: #fafbfc; }
+.quiz-review.is-due { border-color: #9cc3e6; background: #f1f7fd; }
+.quiz-review h3 { margin: 0 0 4px; }
+.quiz-review p { margin: 0; color: #555; }
+.quiz-badge.draft { background: #fff3d6; color: #7a5400; }
+
+/* quiz editor */
+.quiz-edit-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+.quiz-edit-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.quiz-edit-actions form { margin: 0; }
+.quiz-edit label { display: block; font-weight: 600; margin-bottom: 10px; }
+.quiz-edit input[type=text], .quiz-edit textarea { width: 100%; box-sizing: border-box; font: inherit; font-weight: 400;
+    padding: 7px 9px; border: 1px solid var(--border-color); border-radius: 6px; margin-top: 4px; }
+.quiz-edit-deck, .quiz-edit-card, .quiz-edit-more { margin-bottom: 14px; }
+.quiz-edit-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.quiz-edit-num { display: inline-flex; width: 26px; height: 26px; border-radius: 50%; align-items: center; justify-content: center;
+    background: #e3ebf3; font-weight: 700; font-size: 0.9em; }
+.quiz-edit-options { margin: 4px 0 12px; }
+.quiz-edit-option { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.quiz-edit-option input[type=text] { margin-top: 0; }
+.quiz-edit .quiz-edit-correct { display: inline-flex; align-items: center; gap: 4px; margin: 0; min-width: 46px; font-weight: 700; cursor: pointer; }
+.quiz-edit-option:has(input:checked) input[type=text] { border-color: var(--success-color); background: #f1fbf4; }
+.quiz-edit-card-actions { display: flex; gap: 8px; }
+.quiz-edit-more label { display: inline; font-weight: 400; }
+.quiz-edit-more input[type=number] { width: 4.5em; padding: 5px; margin: 0 4px; }
+.btn-danger { color: #a32020; border-color: #e3b1b1; }
+.btn-danger:hover { background: #fdf0f0; }
+.quiz-generate { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.quiz-generate select { padding: 5px; }
+.quiz-edit-link { margin: 8px 0 0; font-size: 0.9em; }

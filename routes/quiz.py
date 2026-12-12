@@ -3,6 +3,7 @@
 Pages
     GET  /quizzes                       decks you can use, your history, unfinished runs
     POST /quizzes/<slug>/start          start a run (form: mode=buttons|textbox, repeats)
+    POST /quizzes/review/start          start a run through the cards due for review (form: mode)
     GET  /quizzes/run/<attempt id>      the run page
 
 API (JSON; the run page drives these)
@@ -11,6 +12,11 @@ API (JSON; the run page drives these)
 
 Each response carries {"card", "done", "stats"} and, after an answer, "result". When a
 run is done, "summary" (from the recorded answers) replaces the card.
+
+The first answer to each card in a run also updates the user's spaced-repetition schedule
+for it (lib.quiz.schedule).
+
+Authoring generated quizzes (teacher mode) lives in routes/quiz_authoring.py.
 """
 from datetime import datetime
 
@@ -18,10 +24,11 @@ from flask import Blueprint, abort, current_app, jsonify, redirect, render_templ
 from sqlalchemy import case, func, or_
 
 from database import db
-from lib.quiz import runs
+from lib.quiz import runs, schedule
 from lib.quiz.engine import FlashcardDeck
 from models.quiz import Deck, DeckCard, QuizAnswer, QuizAttempt
 from models.user import User
+from routes.quiz_authoring import can_edit
 
 bp = Blueprint('quiz', __name__)
 
@@ -38,7 +45,9 @@ def _user() -> User:
 
 
 def visible_decks(user):
-    return Deck.query.filter(or_(Deck.owner_id.is_(None), Deck.owner_id == user.id))
+    """Shared decks and the user's own; drafts only to their owner."""
+    return Deck.query.filter(or_(Deck.owner_id.is_(None), Deck.owner_id == user.id),
+                             or_(Deck.status == 'published', Deck.owner_id == user.id))
 
 
 # --- shared helpers (also used by the lesson, module-complete and practice pages) ------
@@ -60,15 +69,20 @@ def card_counts(deck_ids=None) -> dict:
 
 
 def deck_history(user, deck_ids=None) -> dict:
-    """{deck_id: {answers, accuracy, last, finished}} for this user's answers."""
-    q = (db.session.query(QuizAttempt.deck_id, func.count(QuizAnswer.id),
+    """{deck_id: {answers, accuracy, last, finished}} for this user's answers.
+
+    Answers count toward the deck their card belongs to, including ones given in review runs.
+    """
+    q = (db.session.query(DeckCard.deck_id, func.count(QuizAnswer.id),
                           func.sum(case((QuizAnswer.correct, 1), else_=0)), func.max(QuizAnswer.answered_at))
-         .join(QuizAnswer, QuizAnswer.attempt_id == QuizAttempt.id)
+         .select_from(QuizAnswer)
+         .join(QuizAttempt, QuizAnswer.attempt_id == QuizAttempt.id)
+         .join(DeckCard, DeckCard.id == QuizAnswer.card_id)
          .filter(QuizAttempt.user_id == user.id))
     if deck_ids is not None:
-        q = q.filter(QuizAttempt.deck_id.in_(list(deck_ids) or [-1]))
+        q = q.filter(DeckCard.deck_id.in_(list(deck_ids) or [-1]))
     history = {deck_id: {'answers': n, 'accuracy': right / n if n else None, 'last': last, 'finished': 0}
-               for deck_id, n, right, last in q.group_by(QuizAttempt.deck_id).all()}
+               for deck_id, n, right, last in q.group_by(DeckCard.deck_id).all()}
     for deck_id, finished in (db.session.query(QuizAttempt.deck_id, func.count())
                               .filter(QuizAttempt.user_id == user.id, QuizAttempt.finished_at.isnot(None))
                               .group_by(QuizAttempt.deck_id).all()):
@@ -78,9 +92,10 @@ def deck_history(user, deck_ids=None) -> dict:
 
 
 def decks_completed(user) -> int:
-    """Distinct decks this user has finished at least once."""
+    """Distinct decks this user has finished at least once (review runs don't count)."""
     return (db.session.query(func.count(func.distinct(QuizAttempt.deck_id)))
-            .filter(QuizAttempt.user_id == user.id, QuizAttempt.finished_at.isnot(None)).scalar() or 0)
+            .filter(QuizAttempt.user_id == user.id, QuizAttempt.finished_at.isnot(None),
+                    QuizAttempt.deck_id.isnot(None)).scalar() or 0)
 
 
 def _own_attempt(attempt_id) -> QuizAttempt:
@@ -106,7 +121,9 @@ def index():
                   if runs.exists(r, a.id)]
 
     return render_template('quiz/index.html', active_page='quizzes', decks=decks, counts=counts,
-                           history=history, unfinished=unfinished, modes=MODES)
+                           history=history, unfinished=unfinished, modes=MODES,
+                           review=schedule.summary(user),
+                           editable_ids={d.id for d in decks if can_edit(d, user, session['user'].get('mode'))})
 
 
 @bp.post('/quizzes/<slug>/start')
@@ -128,10 +145,38 @@ def start(slug):
     return redirect(url_for('quiz.run', attempt_id=attempt.id))
 
 
+@bp.post('/quizzes/review/start')
+def review_start():
+    """A run through the user's most overdue cards, across decks."""
+    user = _user()
+    mode = request.form.get('mode', 'buttons')
+    if mode not in MODES:
+        abort(400)
+    due = schedule.due(user)
+    if not due:
+        return redirect(url_for('quiz.index') + '#review')
+    cards = [r.card.to_engine_card() for r in due]
+
+    # Pair-card distractors come from each card's whole deck, not just the cards due.
+    deck_ids = {c.group for c in cards}
+    pools = {}
+    for deck_id, back in (db.session.query(DeckCard.deck_id, DeckCard.back)
+                          .filter(DeckCard.deck_id.in_(deck_ids), DeckCard.retired_at.is_(None),
+                                  DeckCard.choices.is_(None))):
+        pools.setdefault(deck_id, []).append(back)
+
+    attempt = QuizAttempt(kind='review', deck_id=None, user_id=user.id, mode=mode, repeats=1)
+    db.session.add(attempt)
+    db.session.commit()
+    runs.save(_redis(), attempt.id, FlashcardDeck(cards, answer_pools=pools))
+    return redirect(url_for('quiz.run', attempt_id=attempt.id))
+
+
 @bp.get('/quizzes/run/<uuid:attempt_id>')
 def run(attempt_id):
     attempt = _own_attempt(attempt_id)
     return render_template('quiz/run.html', active_page='quizzes', attempt=attempt, deck=attempt.deck,
+                           title=attempt.deck.name if attempt.deck else 'Review',
                            mode_label=MODES.get(attempt.mode, attempt.mode))
 
 
@@ -197,6 +242,7 @@ def answer(attempt_id):
             result = deck.check(body['answer'])
 
             response_ms = body.get('response_ms')
+            schedule.record(attempt.user_id, deal.card.id, attempt.id, result['correct'])
             db.session.add(QuizAnswer(
                 attempt_id=attempt.id, card_id=deal.card.id, given=body['answer'],
                 options_shown=deal.options, correct=result['correct'],

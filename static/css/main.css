@@ -172,3 +172,10 @@ main {
         display: none;
     }
 }
+
+/* Flashed messages (base.html) */
+.flash-messages { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; }
+.flash { padding: 10px 14px; border-radius: 6px; border: 1px solid #c9d6e3; background: #eef4fa; color: #23415e; }
+.flash-success { border-color: #9fd8b1; background: #edf9f1; color: #1d5e33; }
+.flash-error { border-color: #ecaaaa; background: #fdf0f0; color: #8a1f1f; }
+.flash-warning { border-color: #efd08a; background: #fff8e6; color: #6b4e00; }

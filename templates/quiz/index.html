@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "quiz/_deck_card.html" import deck_card %}
+{% from "quiz/_review_panel.html" import review_panel %}
 
 {% block title %}Quizzes | Educational Platform{% endblock %}
 
@@ -21,12 +22,14 @@
         finished only once you've answered every card correctly.
     </p>
 
+    {{ review_panel(review) }}
+
     {% if unfinished %}
     <h2>Continue</h2>
     <div class="quiz-unfinished">
         {% for attempt in unfinished %}
         <a class="quiz-continue" href="{{ url_for('quiz.run', attempt_id=attempt.id) }}">
-            <span class="quiz-deck-name">{{ attempt.deck.name }}</span>
+            <span class="quiz-deck-name">{{ attempt.deck.name if attempt.deck else 'Review' }}</span>
             <span class="quiz-meta">{{ modes.get(attempt.mode, attempt.mode) }} · started {{ attempt.started_at.strftime('%b %d, %H:%M') }}</span>
         </a>
         {% endfor %}
@@ -37,7 +40,8 @@
     {% if decks %}
     <div class="quiz-decks">
         {% for deck in decks %}
-        {{ deck_card(deck, counts.get(deck.id), history.get(deck.id)) }}
+        {{ deck_card(deck, counts.get(deck.id), history.get(deck.id),
+                     edit_url=url_for('quiz_authoring.edit', slug=deck.slug) if deck.id in editable_ids else None) }}
         {% endfor %}
     </div>
     {% else %}

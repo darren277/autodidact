@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ deck.name }} | Quizzes | Educational Platform{% endblock %}
+{% block title %}{{ title }} | Quizzes | Educational Platform{% endblock %}
 
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/quiz.css') }}">
@@ -9,10 +9,10 @@
 {% block breadcrumb %}
     <span><a href="{{ url_for('dashboard') }}">Dashboard</a></span>
     <span><a href="{{ url_for('quiz.index') }}">Quizzes</a></span>
-    <span>{{ deck.name }}</span>
+    <span>{{ title }}</span>
 {% endblock %}
 
-{% block page_title %}{{ deck.name }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
 
 {% block content %}
 <div class="quiz-page quiz-run" id="quiz"
@@ -48,10 +48,18 @@
     <div id="result" class="quiz-result" aria-live="polite"></div>
 
     <div id="summary" class="quiz-summary" hidden>
-        <h2>Deck complete</h2>
+        <h2>{{ 'Review complete' if attempt.kind == 'review' else 'Deck complete' }}</h2>
         <p class="quiz-score" id="score"></p>
         <div id="missed"></div>
         <div class="quiz-summary-actions">
+            {% if attempt.kind == 'review' %}
+            {# Anything missed is due again in a few minutes, so another review picks it up. #}
+            <form method="post" action="{{ url_for('quiz.review_start') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="mode" value="{{ attempt.mode }}">
+                <button type="submit" class="btn btn-primary">Review more</button>
+            </form>
+            {% else %}
             {% for mode, label in {'buttons': 'Multiple choice', 'textbox': 'Type the answer'}.items() %}
             <form method="post" action="{{ url_for('quiz.start', slug=deck.slug) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -59,6 +67,7 @@
                 <button type="submit" class="btn {{ 'btn-primary' if mode == attempt.mode else 'btn-outline' }}">Again: {{ label }}</button>
             </form>
             {% endfor %}
+            {% endif %}
             <a class="btn btn-outline" href="{{ url_for('quiz.index') }}">All quizzes</a>
         </div>
     </div>

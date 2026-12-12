@@ -35,6 +35,7 @@ def practice_route():
     more = [card(l) for l in lessons if l.id not in studied_ids]
 
     # Quizzes: decks for what you've studied (its lessons and their modules) first.
+    from lib.quiz import schedule
     from routes.quiz import card_counts, deck_history, decks_for, visible_decks
     studied_lessons = [l for l in lessons if l.id in studied_ids] + \
         [l for l in Lesson.query.filter(Lesson.id.in_(list(progress) or [-1])).all() if l.id not in studied_ids]
@@ -48,4 +49,5 @@ def practice_route():
     return render_template('practice.html', active_page='practice', studied=studied, more=more,
                            decks=decks, deck_counts=card_counts(deck_ids),
                            deck_history=deck_history(user, deck_ids),
-                           decks_are_suggestions=decks_are_suggestions)
+                           decks_are_suggestions=decks_are_suggestions,
+                           review=schedule.summary(user))

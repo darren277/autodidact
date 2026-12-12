@@ -79,6 +79,8 @@ app.extensions['redis'] = r  # for blueprints (e.g. quiz runs)
 
 from routes.quiz import bp as quiz_bp  # noqa: E402
 app.register_blueprint(quiz_bp)
+from routes.quiz_authoring import bp as quiz_authoring_bp  # noqa: E402
+app.register_blueprint(quiz_authoring_bp)
 
 #app.register_blueprint(sse, url_prefix='/stream')
 

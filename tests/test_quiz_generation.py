@@ -1,0 +1,228 @@
+"""Generated quizzes: cleaning model output, and the teacher's draft → publish flow (model faked)."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from database import db
+from lib.quiz import generate
+from lib.quiz.generate import GenerationError, clean
+from models.lessons import Course, Lesson, Module
+from models.quiz import Deck, DeckCard, QuizAnswer
+from models.user import User
+
+
+def _q(question, correct=("A",), **choices):
+    base = {"A": "alpha", "B": "beta", "C": "gamma", "D": "delta"}
+    base.update(choices)
+    return {"question": question, "choices": base, "correct": list(correct), "explanation": "Because."}
+
+
+# --- cleaning --------------------------------------------------------------------------
+
+def test_clean_drops_bad_and_duplicate_questions():
+    raw = [
+        _q("What is  a variable?"),
+        _q("what is a variable?"),                      # duplicate (normalised)
+        _q("Already there"),                            # in `avoid`
+        _q("No answer", correct=()),
+        _q("Same options", B="alpha"),
+        {"question": "Missing choices", "correct": ["A"]},
+        _q("Two right", correct=("A", "C")),
+    ]
+    out = clean(raw, avoid=["Already there"])
+    assert [q.question for q in out] == ["What is a variable?", "Select all that apply: Two right"]
+    assert out[1].correct == ["A", "C"]
+
+
+def test_lesson_text_and_too_short_lessons():
+    lesson = SimpleNamespace(title="Loops", module=SimpleNamespace(title="Basics"), overview="",
+                             content="for x in range(3): print(x)\n" * 20, examples=None, exercises="",
+                             get_learning_objectives=lambda: ["Write a for loop"])
+    text = generate.lesson_text(lesson)
+    assert text.startswith("Lesson: Loops\n\nModule: Basics") and "- Write a for loop" in text
+    lesson.content = "tiny"
+    with pytest.raises(GenerationError, match="enough content"):
+        generate.generate_questions(lesson, api_key="k", model="m", client=object())
+
+
+# --- a fake OpenAI client ---------------------------------------------------------------
+
+class FakeResponses:
+    def __init__(self, batches=None, error=None):
+        self.batches = list(batches or [])
+        self.error = error
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error:
+            raise self.error
+        questions = self.batches.pop(0)
+        return SimpleNamespace(status="completed", output=[], output_text=json.dumps({"questions": questions}))
+
+
+class FakeClient:
+    def __init__(self, **kw):
+        self.responses = FakeResponses(**kw)
+
+
+def test_request_shape_and_api_errors():
+    lesson = SimpleNamespace(title="L", module=None, overview="", content="x " * 200, examples="", exercises="",
+                             get_learning_objectives=lambda: [])
+    client = FakeClient(batches=[[_q("Q1?"), _q("Q2?"), _q("Q3?"), _q("Q4?")]])
+    out = generate.generate_questions(lesson, 3, api_key="k", model="gpt-x", reasoning_effort="low",
+                                      avoid=["Old one?"], client=client)
+    assert len(out) == 3  # trimmed to the count asked for
+    call = client.responses.calls[0]
+    assert call["store"] is False and call["model"] == "gpt-x" and call["reasoning"] == {"effort": "low"}
+    assert call["text"]["format"]["type"] == "json_schema" and call["text"]["format"]["strict"] is True
+    assert "Write 3 questions" in call["input"] and "- Old one?" in call["input"]
+
+    err = Exception("bad key"); err.status_code = 401
+    with pytest.raises(GenerationError, match="rejected the API key"):
+        generate.generate_questions(lesson, api_key="k", model="m", client=FakeClient(error=err))
+
+
+# --- the teacher flow -------------------------------------------------------------------
+
+LESSON_CONTENT = "Variables hold values. Python infers types: int, float, str, bool. " * 10
+
+
+@pytest.fixture
+def env(app, client, clean_db, monkeypatch):
+    client.get("/login/dev")
+    with app.app_context():
+        c = Course(title="Python"); db.session.add(c); db.session.flush()
+        m = Module(title="Basics", course_id=c.id); db.session.add(m); db.session.flush()
+        lesson = Lesson(title="Variables", module_id=m.id, content=LESSON_CONTENT)
+        db.session.add(lesson); db.session.commit()
+        ids = SimpleNamespace(lesson=lesson.id, module=m.id, user=User.query.one().id)
+
+    fake = FakeClient(batches=[
+        [_q("What does int hold?"), _q("Which is a float?", correct=("B",)), _q("Is str text?")],
+        [_q("What does int hold?"), _q("Which is a bool?", correct=("D",))],  # one repeat
+    ])
+    monkeypatch.setattr(generate, "OpenAI", lambda api_key: fake)
+    monkeypatch.setattr("routes.quiz_authoring._api_key", lambda user: "sk-test")
+    ids.fake = fake
+    return ids
+
+
+def _teacher(client, on=True):
+    with client.session_transaction() as s:
+        s["user"] = {**s["user"], "mode": "teacher" if on else "student"}
+
+
+def _generate(client, lesson_id, count=3):
+    return client.post(f"/lessons/{lesson_id}/quizzes/generate", data={"count": count})
+
+
+def test_students_cannot_generate(client, env):
+    _teacher(client, False)
+    assert _generate(client, env.lesson).status_code == 403
+
+
+def test_missing_api_key_is_explained(app, client, env, monkeypatch):
+    monkeypatch.setattr("routes.quiz_authoring._api_key", lambda user: None)
+    _teacher(client)
+    r = _generate(client, env.lesson)
+    assert r.status_code == 302 and r.headers["Location"].endswith(f"/view_lesson/{env.lesson}")
+    html = client.get(f"/view_lesson/{env.lesson}").get_data(as_text=True)
+    assert "Add your OpenAI API key in Settings" in html
+    with app.app_context():
+        assert Deck.query.count() == 0
+
+
+def test_generate_review_and_publish(app, client, env):
+    _teacher(client)
+    r = _generate(client, env.lesson)
+    assert r.status_code == 302 and "/edit" in r.headers["Location"]
+    with app.app_context():
+        deck = Deck.query.one()
+        assert (deck.status, deck.source, deck.owner_id) == ("draft", "generated", env.user)
+        assert (deck.lesson_id, deck.module_id, deck.kind) == (env.lesson, env.module, "questions")
+        assert [c.front for c in deck.cards] == ["What does int hold?", "Which is a float?", "Is str text?"]
+        slug, card_id = deck.slug, deck.cards[0].id
+
+    editor = client.get(f"/quizzes/{slug}/edit").get_data(as_text=True)
+    assert "Generated 3 questions" in editor and "Draft: only you can see it" in editor
+    assert "Review draft" in client.get(f"/view_lesson/{env.lesson}").get_data(as_text=True)
+
+    # Someone else doesn't see the draft.
+    with app.app_context():
+        other = User(email="s@example.com", name="S"); db.session.add(other); db.session.commit()
+        from routes.quiz import visible_decks
+        assert visible_decks(other).count() == 0
+
+    # Edit a question: validation, then a good save.
+    bad = client.post(f"/quizzes/{slug}/cards/{card_id}", data={
+        "question": "Q", "choice_A": "a", "choice_B": "b", "choice_C": "c", "choice_D": "d"})
+    assert bad.status_code == 302
+    assert "Mark at least one option" in client.get(f"/quizzes/{slug}/edit").get_data(as_text=True)
+    dupe = client.post(f"/quizzes/{slug}/cards/{card_id}", data={
+        "question": "is STR text?", "choice_A": "a", "choice_B": "b", "choice_C": "c", "choice_D": "d", "correct": "A"})
+    assert "already has that text" in client.get(f"/quizzes/{slug}/edit").get_data(as_text=True)
+    client.post(f"/quizzes/{slug}/cards/{card_id}", data={
+        "question": "What kind of value does int hold?", "choice_A": "Whole numbers", "choice_B": "Text",
+        "choice_C": "Decimals", "choice_D": "True/False", "correct": ["A"], "explanation": "Integers."})
+    with app.app_context():
+        card = db.session.get(DeckCard, card_id)
+        assert card.front == "What kind of value does int hold?" and card.choices["A"] == "Whole numbers"
+        assert card.correct == ["A"] and card.explanation == "Integers."
+
+    # More questions: the model is told what's already there, and repeats are skipped.
+    client.post(f"/quizzes/{slug}/generate", data={"count": 3})
+    assert "- Is str text?" in env.fake.responses.calls[1]["input"]
+    with app.app_context():
+        assert len(Deck.query.one().active_cards()) == 5  # the repeat matched the old text, so it's new now
+
+    # Remove one (never answered: deleted outright).
+    client.post(f"/quizzes/{slug}/cards/{card_id}/remove")
+    with app.app_context():
+        assert db.session.get(DeckCard, card_id) is None
+
+    # Publish: shared with everyone, still editable by teachers, no longer deletable.
+    client.post(f"/quizzes/{slug}/publish")
+    with app.app_context():
+        deck = Deck.query.one()
+        assert (deck.status, deck.owner_id) == ("published", None)
+        from routes.quiz import visible_decks
+        assert visible_decks(User.query.filter_by(email="s@example.com").one()).count() == 1
+    assert client.get(f"/quizzes/{slug}/edit").status_code == 200
+    assert client.post(f"/quizzes/{slug}/delete").status_code == 400
+    _teacher(client, False)
+    assert client.get(f"/quizzes/{slug}/edit").status_code == 403
+
+
+def test_removing_an_answered_question_retires_it(app, client, env):
+    _teacher(client)
+    _generate(client, env.lesson)
+    with app.app_context():
+        deck = Deck.query.one()
+        slug, card_id = deck.slug, deck.cards[0].id
+    import re
+    r = client.post(f"/quizzes/{slug}/start", data={"mode": "buttons"})
+    attempt_id = re.search(r"/quizzes/run/([0-9a-f-]+)", r.headers["Location"]).group(1)
+    client.get(f"/api/quiz/{attempt_id}/card")
+    client.post(f"/api/quiz/{attempt_id}/answer", json={"answer": "A"})
+    with app.app_context():
+        answered_id = QuizAnswer.query.one().card_id
+    client.post(f"/quizzes/{slug}/cards/{answered_id}/remove")
+    with app.app_context():
+        card = db.session.get(DeckCard, answered_id)
+        assert card is not None and card.retired_at is not None
+
+
+def test_drafts_can_be_deleted_and_json_decks_are_not_editable(app, client, env):
+    _teacher(client)
+    _generate(client, env.lesson)
+    with app.app_context():
+        slug = Deck.query.one().slug
+        from lib.quiz.decks import import_deck_data
+        import_deck_data("caps", {"cards": {"Ohio": "Columbus"}})
+    assert client.get("/quizzes/caps/edit").status_code == 404
+    r = client.post(f"/quizzes/{slug}/delete")
+    assert r.status_code == 302 and r.headers["Location"].endswith(f"/view_lesson/{env.lesson}")
+    with app.app_context():
+        assert Deck.query.filter_by(slug=slug).first() is None

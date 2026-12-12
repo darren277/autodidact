@@ -1452,7 +1452,7 @@
 }
 
 /* Icons for teacher dashboard */
-.icon-teacher::before { content: "\1F9D1\u200D\u1F3EB"; margin-right: 5px; }
+.icon-teacher::before { content: "\1F9D1\200D\1F3EB"; margin-right: 5px; }
 .icon-publish::before { content: "\1F4E3"; margin-right: 5px; }
 .icon-quiz::before { content: "\1F4DD"; margin-right: 5px; }
 .icon-assignment::before { content: "\1F4C4"; margin-right: 5px; }
@@ -1512,3 +1512,5 @@
 .lesson-quiz-name { font-weight: 600; }
 .lesson-quiz-meta { color: #666; font-size: 0.88em; margin: 2px 0 8px; }
 .lesson-quiz form { margin: 0; }
+.lesson-quiz-draft { font-size: 0.75em; font-weight: 600; background: #fff3d6; color: #7a5400; border-radius: 4px; padding: 1px 6px; }
+.lesson-quiz-edit { display: inline-block; margin-top: 6px; font-size: 0.9em; }

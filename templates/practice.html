@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "quiz/_deck_card.html" import deck_card %}
+{% from "quiz/_review_panel.html" import review_panel %}
 
 {% block title %}Practice | Educational Platform{% endblock %}
 
@@ -45,6 +46,10 @@
         Work through these without looking back at the lesson first. Trying to recall an answer
         before checking it is one of the most effective ways to make it stick.
     </p>
+
+    {% if review.due %}
+    <div class="quiz-page practice-quizzes">{{ review_panel(review) }}</div>
+    {% endif %}
 
     {% if decks %}
     <div class="quiz-page practice-quizzes">
