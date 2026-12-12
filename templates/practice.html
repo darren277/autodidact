@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}Practice | Educational Platform{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/practice.css') }}">
+{% endblock %}
+
+{% block breadcrumb %}
+    <span><a href="{{ url_for('dashboard') }}">Dashboard</a></span>
+    <span>Practice</span>
+{% endblock %}
+
+{% block page_title %}Practice{% endblock %}
+
+{% macro exercise_card(item, open=False) %}
+    <details class="practice-card" {% if open %}open{% endif %}>
+        <summary>
+            <span class="practice-title">{{ item.title }}</span>
+            <span class="practice-meta">
+                {% if item.module_title %}<span>{{ item.module_title }}</span>{% endif %}
+                {% if item.difficulty %}<span class="difficulty difficulty-{{ item.difficulty }}">{{ item.difficulty|title }}</span>{% endif %}
+                {% if item.completed %}
+                    <span class="status done">Completed</span>
+                {% elif item.percentage %}
+                    <span class="status">{{ item.percentage }}% through</span>
+                {% endif %}
+            </span>
+        </summary>
+        <div class="practice-body">
+            <div class="exercises">{{ item.exercises_html|safe }}</div>
+            <div class="practice-actions">
+                <a href="{{ url_for('view_lesson', lesson_id=item.id) }}" class="btn">Open lesson</a>
+                <span class="hint">Stuck? Ask the Learning Assistant on the lesson page.</span>
+            </div>
+        </div>
+    </details>
+{% endmacro %}
+
+{% block content %}
+<div class="practice-page">
+    <p class="practice-intro">
+        Work through these without looking back at the lesson first. Trying to recall an answer
+        before checking it is one of the most effective ways to make it stick.
+    </p>
+
+    {% if studied %}
+        <h2>From lessons you've studied</h2>
+        {% for item in studied %}{{ exercise_card(item, open=loop.first) }}{% endfor %}
+    {% endif %}
+
+    {% if more %}
+        <h2>{{ 'More practice' if studied else 'Exercises' }}</h2>
+        {% if not studied %}
+            <p class="practice-note">Once you start lessons, their exercises will appear first.</p>
+        {% endif %}
+        {% for item in more %}{{ exercise_card(item, open=(not studied and loop.first)) }}{% endfor %}
+    {% endif %}
+
+    {% if not studied and not more %}
+        <div class="practice-empty">
+            <p>No lessons have exercises yet.</p>
+            {% if user and user.mode == 'teacher' %}
+                <p>Add exercises in a lesson's editor and they'll show up here.</p>
+            {% endif %}
+            <a href="{{ url_for('list_modules') }}" class="btn">Browse modules</a>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
