@@ -52,7 +52,7 @@ Before contributing to this project, it is important to have some understanding 
 
 4. **Set up Database**
    ```bash
-   python manage.py create_tables
+   python manage.py upgrade_db
    python manage.py seed_data  # Optional: for testing
    ```
 

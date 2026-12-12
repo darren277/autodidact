@@ -38,7 +38,7 @@ cd autodidact
 docker compose up -d                     # Postgres (5436) + Redis (6380)
 cp env.example .env                      # set FLASK_APP_SECRET, MASTER_ENCRYPTION_KEY
 uv sync
-uv run python manage.py create_tables
+uv run python manage.py upgrade_db        # create/migrate the schema
 uv run python manage.py seed_data        # optional sample data
 make dev                                 # or: uv run python wsgi.py
 ```
@@ -99,7 +99,8 @@ python main.py  # Run directly with Flask
 
 #### Database Management
 ```bash
-uv run python manage.py create_tables    # Create database tables
+uv run python manage.py upgrade_db       # Apply schema migrations (create_tables is an alias)
+uv run flask --app main db migrate -m "..."  # Generate a migration after changing models
 uv run python manage.py drop_tables      # Drop all tables
 uv run python manage.py seed_data        # Add sample data
 uv run python manage.py show_tables      # Display table contents

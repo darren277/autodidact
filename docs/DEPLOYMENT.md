@@ -329,7 +329,7 @@ For simpler deployments, use Docker Compose:
 
 2. **Run Migrations**
    ```bash
-   python manage.py create_tables
+   python manage.py upgrade_db
    ```
 
 3. **Seed Data (Optional)**
@@ -431,4 +431,4 @@ kubectl rollout status deployment/flask -n autodidact
 - [Kubernetes Documentation](https://kubernetes.io/docs/)
 - [Helm Documentation](https://helm.sh/docs/)
 - [Flask Documentation](https://flask.palletsprojects.com/)
-- [PostgreSQL Documentation](https://www.postgresql.org/docs/) 
+- [PostgreSQL Documentation](https://www.postgresql.org/docs/) 

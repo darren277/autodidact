@@ -35,7 +35,7 @@ Then set at least:
 
 ```bash
 uv sync
-uv run python manage.py create_tables
+uv run python manage.py upgrade_db        # create or migrate the schema
 uv run python manage.py seed_data      # optional sample course/modules/lessons
 ```
 
@@ -46,6 +46,28 @@ make dev            # or: uv run python wsgi.py
 ```
 
 Open http://localhost:5055 (the port comes from `PORT`).
+
+## Database schema and migrations
+
+The schema is managed with Alembic (via Flask-Migrate); migrations live in `migrations/`.
+
+- **Apply migrations:** `uv run python manage.py upgrade_db` (or `make db-upgrade`).
+  `create_tables` still works and does the same thing. The Docker image and the Helm
+  chart's init container run it before the app starts; concurrent runs are serialised
+  with a Postgres advisory lock.
+- **After changing a model:** generate a migration, read it, then apply it:
+  ```bash
+  uv run flask --app main db migrate -m "add quiz tables"   # or: make db-migrate MSG="..."
+  # review migrations/versions/<new file>.py
+  uv run python manage.py upgrade_db
+  ```
+  `tests/test_migrations.py` fails if a model changed without a migration.
+- **Databases created before migrations** (with the old `create_tables`, i.e. `create_all`)
+  are adopted automatically by `upgrade_db`: missing tables are added, the database is
+  compared with the models, and it is stamped at the baseline revision (`0001`). If it
+  differs in any other way, `upgrade_db` stops and lists the differences instead.
+- Constraint names follow Postgres's defaults (`database.py`), so they match tables created
+  before migrations and can be referenced by name in later migrations.
 
 ## Signing in
 

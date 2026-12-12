@@ -2,6 +2,7 @@
 """
 Database management script for the autodidact application.
 """
+import os
 import sys
 
 import psycopg2
@@ -17,6 +18,23 @@ app.config['SQLALCHEMY_DATABASE_URI'] = DATABASE_URI
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db.init_app(app)
+
+import models.lessons  # noqa: E402,F401  (every table, for migrations)
+import models.user  # noqa: E402,F401
+from flask_migrate import Migrate  # noqa: E402
+Migrate(app, db, directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations"))
+
+
+def upgrade_db():
+    """Apply schema migrations (adopting a pre-migrations database first if needed)."""
+    from utils.db_migrations import SchemaDriftError, upgrade_database
+    with app.app_context():
+        try:
+            upgrade_database()
+        except SchemaDriftError as e:
+            print(f"ERROR: {e}")
+            sys.exit(1)
+    print("Database schema is up to date.")
 
 def create_database():
     """Create the database if it doesn't already exist"""
@@ -50,20 +68,9 @@ def create_database():
         print(f"Error creating database: {e}")
         sys.exit(1)
 
-#@app.cli.command()
 def create_tables():
-    """Create all database tables."""
-    with app.app_context():
-        db.create_all()
-    print("All tables created successfully!")
-
-#@app.cli.command()
-def create_user_progress_table():
-    """Create the UserProgress table specifically."""
-    from models.lessons import UserProgress
-    with app.app_context():
-        UserProgress.__table__.create(db.engine, checkfirst=True)
-    print("UserProgress table created successfully!")
+    """Kept for existing scripts and the Makefile: the schema now comes from migrations."""
+    upgrade_db()
 
 def drop_tables():
     """Drop all database tables."""
@@ -333,11 +340,8 @@ def migrate_chat_history():
             raise
 
 def create_chat_tables():
-    """Create the Chat and Message tables specifically."""
-    with app.app_context():
-        Chat.__table__.create(db.engine, checkfirst=True)
-        Message.__table__.create(db.engine, checkfirst=True)
-    print("Chat and Message tables created successfully!")
+    """Kept for existing scripts: the schema now comes from migrations."""
+    upgrade_db()
 
 def show_tables():
     """Show all tables and their contents."""
@@ -388,8 +392,7 @@ if __name__ == '__main__':
     if len(sys.argv) < 2:
         print("Usage: python manage.py <command>")
         print("Commands:")
-        print("  create_tables - Create all database tables")
-        print("  create_chat_tables - Create Chat and Message tables specifically")
+        print("  upgrade_db - Apply schema migrations (create_tables is an alias)")
         print("  drop_tables - Drop all database tables")
         print("  seed_data - Seed database with example data")
         print("  show_tables - Show all tables and their contents")
@@ -400,12 +403,8 @@ if __name__ == '__main__':
     
     if command == 'create_database':
         create_database()
-    elif command == 'create_tables':
-        create_tables()
-        create_user_progress_table()
-        create_chat_tables()
-    elif command == 'create_chat_tables':
-        create_chat_tables()
+    elif command in ('upgrade_db', 'create_tables', 'create_chat_tables'):
+        upgrade_db()
     elif command == 'drop_tables':
         drop_tables()
     elif command == 'seed_data':

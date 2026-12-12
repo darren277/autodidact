@@ -23,7 +23,7 @@ spec:
           args:
             - >
               python manage.py create_database &&
-              python manage.py create_tables &&
+              python manage.py upgrade_db &&
               python manage.py seed_data
           env:
             {{ include "flask.sharedEnv" . | indent 10 }}

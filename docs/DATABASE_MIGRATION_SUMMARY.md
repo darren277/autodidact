@@ -79,7 +79,7 @@ This document summarizes the changes made to replace placeholder example data wi
 
 ### 1. Create/Update Database Tables
 ```bash
-python manage.py create_tables
+python manage.py upgrade_db
 ```
 
 ### 2. Seed with Example Data (Optional)
@@ -134,7 +134,7 @@ python manage.py show_tables
 
 If issues arise, you can:
 1. Revert to using example data by commenting out database queries
-2. Drop and recreate tables: `python manage.py drop_tables && python manage.py create_tables`
+2. Drop and recreate tables: `python manage.py drop_tables && python manage.py upgrade_db`
 3. Restore from database backup if available
 
 ## Notes
@@ -142,4 +142,4 @@ If issues arise, you can:
 - The application maintains backward compatibility by falling back to example data when database data is not available
 - All routes now include proper error handling for missing database records
 - The database schema is designed to be extensible for future features
-- Example data files are kept for development and testing purposes 
+- Example data files are kept for development and testing purposes 

@@ -19,6 +19,7 @@ COPY ./routes ./routes
 COPY ./utils ./utils
 COPY ./static ./static
 COPY ./templates ./templates
+COPY ./migrations ./migrations
 COPY ./settings.py ./database.py ./manage.py ./logger.py ./main.py ./wsgi.py ./
 
 EXPOSE 5000

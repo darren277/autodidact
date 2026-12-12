@@ -19,6 +19,13 @@ create-db:
 create-tables:
 	uv run python manage.py create_tables
 
+# Schema migrations (see docs/SETUP.md). Usage: make db-migrate MSG="add quiz tables"
+db-upgrade:
+	uv run python manage.py upgrade_db
+
+db-migrate:
+	uv run flask --app main db migrate -m "$(MSG)"
+
 seed-data:
 	uv run python manage.py seed_data
 
