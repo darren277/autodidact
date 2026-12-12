@@ -4,19 +4,16 @@
     secretKeyRef:
       name: flask-secret
       key: flaskAppSecret
-- name: USER_POOL_ID
-  value: "{{ .Values.auth.cognito.userPoolId }}"
-- name: USER_POOL_CLIENT_ID
-  value: "{{ .Values.auth.cognito.userPoolClientId }}"
-- name: USER_POOL_CLIENT_SECRET
+- name: GOOGLE_CLIENT_ID
+  value: "{{ .Values.auth.google.clientId }}"
+- name: GOOGLE_CLIENT_SECRET
   valueFrom:
     secretKeyRef:
-      name: cognito-secret
-      key: userPoolClientSecret
-- name: COGNITO_DOMAIN
-  value: "{{ .Values.auth.cognito.cognitoDomain }}"
-- name: GOOGLE_REDIRECT_URI
-  value: "{{ .Values.auth.googleRedirectUri }}"
+      name: {{ .Values.auth.google.secret.name }}
+      key: clientSecret
+# Behind the ingress: trust X-Forwarded-Proto/Host so OAuth redirect URIs are https://<host>.
+- name: TRUST_PROXY_HEADERS
+  value: "True"
 - name: REDIS_HOST
   value: "{{ .Values.redis.host }}"
 - name: REDIS_PORT

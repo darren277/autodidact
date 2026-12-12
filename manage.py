@@ -3,20 +3,20 @@
 Database management script for the autodidact application.
 """
 import psycopg2
+from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
 from flask import Flask
 from database import db
 from models.lessons import Lesson, Module, Course, Notes, Quiz, Media, Chat, Message
 from models.user import User, CalendarEvent
-from settings import POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASS, POSTGRES_DB, MASTER_ENCRYPTION_KEY
+from settings import POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASS, POSTGRES_DB, MASTER_ENCRYPTION_KEY, DATABASE_URI
 
 app = Flask(__name__)
-app.config['SQLALCHEMY_DATABASE_URI'] = f'postgresql://{POSTGRES_USER}:{POSTGRES_PASS}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}'
+app.config['SQLALCHEMY_DATABASE_URI'] = DATABASE_URI
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db.init_app(app)
 
 def create_database():
-    ISOLATION_LEVEL_AUTOCOMMIT = psycopg2.extensions.ISOLATION_LEVEL_AUTOCOMMIT
     """Create the database if it doesn't already exist"""
     try:
         # Connect to PostgreSQL server (not to a specific database)
@@ -25,9 +25,9 @@ def create_database():
             port=POSTGRES_PORT,
             user=POSTGRES_USER,
             password=POSTGRES_PASS,
-            database='postgres'  # Connect to default postgres database
+            dbname='postgres',  # Connect to default postgres database
         )
-        conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
+        conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)  # CREATE DATABASE can't run in a transaction
         cursor = conn.cursor()
         
         # Check if database exists

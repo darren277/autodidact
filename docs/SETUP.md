@@ -1,240 +1,109 @@
-# Autodidact Setup Guide
+# Setup Guide
 
-This guide will help you set up and run the Autodidact application locally for development.
+Local development: Postgres and Redis run in Docker, the app runs from a uv-managed
+virtual environment.
 
 ## Prerequisites
 
-### Required Software
-- **Python 3.12+** - [Download from python.org](https://www.python.org/downloads/)
-- **PostgreSQL 12+** - [Download from postgresql.org](https://www.postgresql.org/download/)
-- **Redis 6+** - [Download from redis.io](https://redis.io/download)
-- **Make** (for Windows users) - Install via [GnuWin32](http://gnuwin32.sourceforge.net/packages/make.htm) or use Git Bash/WSL
+- [uv](https://docs.astral.sh/uv/) (installs Python 3.12+ for you if needed)
+- Docker (Docker Desktop on Windows/macOS)
 
-### Optional Software
-- **Docker & Docker Compose** - For containerized development
-- **kubectl** - For Kubernetes deployment
-- **Helm** - For Kubernetes package management
+## 1. Services
 
-## Installation
-
-### 1. Clone the Repository
 ```bash
-git clone https://github.com/darren277/autodidact.git
-cd autodidact
+docker compose up -d
 ```
 
-### 2. Create Virtual Environment
+This starts Postgres 16 on `localhost:5436` and Redis 7 on `localhost:6380`. The ports
+are offset from the defaults so they don't collide with other local Postgres/Redis
+instances; change them in `docker-compose.yml` and `.env` together if needed.
+
+## 2. Environment
+
 ```bash
-# Windows
-python -m venv .venv
-.venv\Scripts\activate
-
-# macOS/Linux
-python3 -m venv .venv
-source .venv/bin/activate
+cp env.example .env
 ```
 
-### 3. Install Dependencies
+Then set at least:
+
+- `FLASK_APP_SECRET` and `MASTER_ENCRYPTION_KEY`: `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+  `MASTER_ENCRYPTION_KEY` encrypts users' stored OpenAI keys, so keep it stable once
+  users have saved keys.
+- `ENABLE_DEV_LOGIN=True` to sign in locally without any provider (see below).
+
+## 3. Dependencies and database
+
 ```bash
-pip install -r requirements.txt
+uv sync
+uv run python manage.py create_tables
+uv run python manage.py seed_data      # optional sample course/modules/lessons
 ```
 
-### 4. Set Up Database
+## 4. Run
 
-#### Option A: Local PostgreSQL
-1. Install PostgreSQL on your system
-2. Create a database:
-```sql
-CREATE DATABASE autodidact;
-CREATE USER autodidact_user WITH PASSWORD 'your_password';
-GRANT ALL PRIVILEGES ON DATABASE autodidact TO autodidact_user;
-```
-
-#### Option B: Docker PostgreSQL
 ```bash
-docker run --name postgres-autodidact \
-  -e POSTGRES_DB=autodidact \
-  -e POSTGRES_USER=autodidact_user \
-  -e POSTGRES_PASSWORD=your_password \
-  -p 5432:5432 \
-  -d postgres:15
+make dev            # or: uv run python wsgi.py
 ```
 
-### 5. Set Up Redis
+Open http://localhost:5055 (the port comes from `PORT`).
 
-#### Option A: Local Redis
-1. Install Redis on your system
-2. Start Redis server:
+## Signing in
+
+Sign-in is handled by the app itself (Flask-Login); there is no external identity
+service. Each way of signing in is stored as a row in `user_identity`
+(provider + that provider's user id), linked to a `user`.
+
+| Method | Enable with | Notes |
+|--------|-------------|-------|
+| Dev login | `ENABLE_DEV_LOGIN=True` | "Continue as dev user" button. Signs in as `DEV_LOGIN_EMAIL`. Local only: never enable on a server others can reach. |
+| Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | "Sign in with Google" button (OpenID Connect via Authlib). |
+
+### Setting up Google sign-in
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an
+   OAuth client ID of type **Web application** (configure the OAuth consent screen first
+   if prompted; scopes needed: `openid`, `email`, `profile`).
+2. Add the authorized redirect URI: `http://localhost:5055/auth/google/callback`
+   (and `https://<your domain>/auth/google/callback` for a deployment).
+3. Put the client ID and secret in `.env` as `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
+   and restart.
+
+On first Google sign-in, if a user already exists with the same email and Google reports
+it as verified, the Google identity is linked to that user (this is how accounts created
+under the old Cognito setup carry over). Otherwise a new user is created.
+
+All pages except the landing page and the sign-in routes require a signed-in user;
+API routes answer `401` JSON instead of redirecting.
+
+## Tests
+
 ```bash
-redis-server
+uv run pytest
 ```
 
-#### Option B: Docker Redis
-```bash
-docker run --name redis-autodidact \
-  -p 6379:6379 \
-  -d redis:7-alpine
-```
+Tests use a separate database (`autodidact_test`, override with `TEST_POSTGRES_DB`),
+created automatically on the same Postgres server, so they never touch your dev data.
 
-## Environment Configuration
+## Current limitations
 
-Create a `.env` file in the root directory with the following variables:
-
-### Required Environment Variables
-```bash
-# Database Configuration
-POSTGRES_HOST=localhost
-POSTGRES_PORT=5432
-POSTGRES_USER=autodidact_user
-POSTGRES_PASS=your_password
-POSTGRES_DB=autodidact
-
-# Redis Configuration
-REDIS_URL=redis://localhost:6379
-REDIS_HOST=localhost
-REDIS_PORT=6379
-
-# Flask Configuration
-FLASK_APP_SECRET=your-super-secret-flask-key-change-this
-DEBUG=True
-
-# Master Encryption Key (for encrypting user API keys)
-MASTER_ENCRYPTION_KEY=your-super-secret-master-key-change-this-in-production
-```
-
-### Optional Environment Variables
-```bash
-# Port Configuration
-PORT=5000
-BIND_IP=0.0.0.0
-BIND_PORT=5000
-
-# GPT Configuration
-GPT_MODEL_ID=gpt-4o
-GPT_ASSISTANT_NAME=Interactive Learning Companion
-
-# System Prompt
-SYSTEM_PROMPT=You are a personal tutor specializing in mathematics and science. Provide clear, step-by-step explanations to help students understand concepts.
-
-# CORS Configuration
-ENABLE_CORS=True
-
-# Logging
-LOG_LEVEL=DEBUG
-
-# AWS Cognito (for production authentication)
-AWS_REGION=us-east-1
-COGNITO_DOMAIN=your-domain
-USER_POOL_ID=your-user-pool-id
-USER_POOL_CLIENT_ID=your-app-client-id
-USER_POOL_CLIENT_SECRET=your-app-client-secret
-
-# Blooms LLM Endpoint
-BLOOMS_LLM_ENDPOINT=http://localhost:5055/blooms_llm
-
-# Default Assistant ID
-DEFAULT_ASSISTANT_ID=asst_X0dIT6aOTHFQgJNE923sjv8E
-```
-
-## Database Setup
-
-### 1. Create Database Tables
-```bash
-python manage.py create_tables
-```
-
-### 2. Seed with Example Data (Optional)
-```bash
-python manage.py seed_data
-```
-
-### 3. Verify Setup
-```bash
-python manage.py show_tables
-```
-
-## Running the Application
-
-### Development Mode
-```bash
-# Using Make (recommended)
-make w
-
-# Or directly with Python
-python main.py
-```
-
-### Production Mode
-```bash
-# Using Gunicorn
-make g
-
-# Or using Waitress (Windows-friendly)
-make w2
-```
-
-### Docker Mode
-```bash
-# Build and run with Docker
-docker build -t autodidact .
-docker run -p 5000:5000 --env-file .env autodidact
-```
-
-## Accessing the Application
-
-Once running, the application will be available at:
-- **Local Development**: http://localhost:5000
-- **Production**: http://your-domain:5000
+- **AI assistant (`/chat`, `/ask`) is disabled.** It was built on OpenAI's Assistants API,
+  which OpenAI shut down on 2026-08-26, and needs porting to the Responses API.
+  `ASSISTANT_ENABLED=True` turns the old code path back on, but the API will reject it.
+- **Google Calendar sync** still uses a single desktop OAuth token
+  (`lib/apis/google-credentials.json` + `token.json`), i.e. one Google account for every
+  user. Moving it to per-user tokens (requested at Google sign-in) is planned.
+- **OpenProject import** (`manage.py migrate <course>`) needs `pyopenproject`, which pins
+  `requests` 2.25 and PyYAML 5.3 and can't be installed alongside the current
+  dependencies. It needs a rewrite against OpenProject's REST API.
+- Text-to-speech and the Bloom's objectives generator use the server's `OPENAI_API_KEY`
+  environment variable rather than the signed-in user's key.
 
 ## Troubleshooting
 
-### Common Issues
-
-1. **Database Connection Error**
-   - Verify PostgreSQL is running
-   - Check database credentials in `.env`
-   - Ensure database exists
-
-2. **Redis Connection Error**
-   - Verify Redis is running
-   - Check Redis URL in `.env`
-
-3. **Import Errors**
-   - Ensure virtual environment is activated
-   - Run `pip install -r requirements.txt`
-
-4. **Permission Errors (Windows)**
-   - Run PowerShell as Administrator
-   - Check file permissions
-
-### Database Management Commands
-
-```bash
-# Create tables
-python manage.py create_tables
-
-# Drop all tables
-python manage.py drop_tables
-
-# Show table contents
-python manage.py show_tables
-
-# Migrate chat history (if upgrading)
-python manage.py migrate_chat_history
-```
-
-### Logs and Debugging
-
-- Check console output for error messages
-- Set `DEBUG=True` in `.env` for detailed error pages
-- Check `LOG_LEVEL=DEBUG` for verbose logging
-
-## Next Steps
-
-After successful setup:
-1. Visit the application in your browser
-2. Create your first course and lessons
-3. Test the AI assistant functionality
-4. Explore the note-taking features
-
-For production deployment, see [DEPLOYMENT.md](./DEPLOYMENT.md). 
+- **`password authentication failed` / connection refused**: check `docker compose ps`,
+  and that `POSTGRES_PORT` in `.env` matches the compose port. On Windows, another
+  Postgres listening on the same host port can answer instead of the container.
+- **Redis errors**: check `REDIS_HOST`/`REDIS_PORT` and `docker compose ps`.
+- **Google `redirect_uri_mismatch`**: the redirect URI registered in Google Cloud must
+  match exactly, including port and scheme. Behind a TLS-terminating proxy, set
+  `TRUST_PROXY_HEADERS=True` so the app generates `https://` URLs.

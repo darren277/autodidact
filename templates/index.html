@@ -43,11 +43,25 @@
         <p>Join us today and start your journey towards becoming a lifelong learner!</p>
     </div>
     <div class="login-box">
-        <h2>Sign in with:</h2>
-        <button class="google-btn" onclick="window.location.href = '{{ url_for('login') }}'">
-            <img src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg" alt="Google">
+        <h2>Sign in</h2>
+        {% with messages = get_flashed_messages() %}
+            {% for message in messages %}<p class="login-error">{{ message }}</p>{% endfor %}
+        {% endwith %}
+        {% if google_login_enabled %}
+        <a class="google-btn" href="{{ url_for('google_login', next=next) }}">
+            <img src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg" alt="">
             Sign in with Google
-        </button>
+        </a>
+        {% endif %}
+        {% if dev_login_enabled %}
+        <a class="google-btn dev-login-btn" href="{{ url_for('dev_login', next=next) }}">
+            Continue as dev user
+        </a>
+        {% endif %}
+        {% if not google_login_enabled and not dev_login_enabled %}
+        <p>No sign-in method is configured. Set <code>GOOGLE_CLIENT_ID</code> / <code>GOOGLE_CLIENT_SECRET</code>,
+           or <code>ENABLE_DEV_LOGIN=True</code> for local development.</p>
+        {% endif %}
     </div>
 </div>
 

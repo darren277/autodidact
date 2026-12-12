@@ -1,0 +1,51 @@
+[project]
+name = "autodidact"
+version = "0.2.0"
+description = "LLM-enriched learning platform: you are the teacher and the student."
+requires-python = ">=3.12"
+dependencies = [
+    # Web
+    "flask>=3.1",
+    "flask-cors>=5.0",
+    "flask-login>=0.6.3",
+    "flask-sqlalchemy>=3.1",
+    "flask-sse>=1.0",
+    "flask-wtf>=1.2",
+    "waitress>=3.0",
+    # Auth (Google sign-in via OpenID Connect)
+    "authlib>=1.3",
+    "requests>=2.32",
+    # Data
+    "psycopg2-binary>=2.9.10",
+    "redis>=5.2",
+    "sqlalchemy>=2.0",
+    "cryptography>=43",
+    # Integrations (OpenProject import in utils/op2auto.py needs pyopenproject, which pins
+    # requests 2.25 / PyYAML 5.3 and cannot install alongside the rest: see README)
+    "openai>=1.68",
+    "google-api-python-client>=2.150",
+    "google-auth>=2.35",
+    "google-auth-oauthlib>=1.2",
+    # Utilities
+    "python-dateutil>=2.9",
+    "python-dotenv>=1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+# Linux-only production server (gunicorn + gevent), used by `make g` and the Dockerfile.
+prod = [
+    "gunicorn>=23",
+    "gevent>=24.10",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# importlib mode + project root on the path, so `import main` is the app, not tests/main.py.
+pythonpath = ["."]
+addopts = "--import-mode=importlib"

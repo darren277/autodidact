@@ -36,8 +36,7 @@ Before contributing to this project, it is important to have some understanding 
    source .venv/bin/activate  # On Windows: .venv\Scripts\activate
    
    # Install dependencies
-   pip install -r requirements.txt
-   pip install -r requirements-dev.txt  # If available
+   uv sync
    ```
 
 3. **Configure Environment**

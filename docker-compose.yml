@@ -1,84 +1,53 @@
-version: '3.8'
+# Local development services: `docker compose up -d` starts Postgres and Redis only.
+# Host ports are offset (5436, 6380) so they don't collide with other local Postgres/Redis
+# instances. To run the app itself in a container too: `docker compose --profile app up -d --build`.
 
 services:
-  # Flask Application
-  flask:
-    build: .
-    ports:
-      - "5000:5000"
-    environment:
-      - POSTGRES_HOST=postgres
-      - REDIS_HOST=redis
-      - DEBUG=True
-    depends_on:
-      - postgres
-      - redis
-    env_file:
-      - .env
-    volumes:
-      - ./static:/app/static
-      - ./templates:/app/templates
-    restart: unless-stopped
-    networks:
-      - autodidact-network
-
-  # PostgreSQL Database
   postgres:
-    image: postgres:15
+    image: postgres:16
     environment:
-      - POSTGRES_DB=autodidact
-      - POSTGRES_USER=autodidact_user
-      - POSTGRES_PASSWORD=autodidact_password
+      POSTGRES_DB: autodidact
+      POSTGRES_USER: autodidact
+      POSTGRES_PASSWORD: autodidact
     ports:
-      - "5432:5432"
+      - "5436:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
-    restart: unless-stopped
-    networks:
-      - autodidact-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U autodidact_user -d autodidact"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      test: ["CMD-SHELL", "pg_isready -U autodidact -d autodidact"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
 
-  # Redis Cache
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "6380:6379"
     volumes:
       - redis_data:/data
-    restart: unless-stopped
-    networks:
-      - autodidact-network
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
-  # Optional: pgAdmin for database management
-  pgadmin:
-    image: dpage/pgadmin4:latest
-    environment:
-      - PGADMIN_DEFAULT_EMAIL=admin@autodidact.local
-      - PGADMIN_DEFAULT_PASSWORD=admin
-    ports:
-      - "5050:80"
-    depends_on:
-      - postgres
+      interval: 5s
+      retries: 10
     restart: unless-stopped
-    networks:
-      - autodidact-network
+
+  app:
+    profiles: ["app"]
+    build: .
+    ports:
+      - "5055:5000"
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
 
 volumes:
   postgres_data:
-    driver: local
   redis_data:
-    driver: local
-
-networks:
-  autodidact-network:
-    driver: bridge 

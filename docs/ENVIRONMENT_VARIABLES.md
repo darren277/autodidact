@@ -68,15 +68,17 @@ MASTER_ENCRYPTION_KEY=your-master-key
 | `SYSTEM_PROMPT` | `You are a personal tutor...` | No | Default system prompt for AI |
 | `BLOOMS_LLM_ENDPOINT` | `http://localhost:5055/blooms_llm` | No | Blooms LLM service endpoint |
 
-### AWS Cognito Configuration (Authentication)
+### Sign-in
 
 | Variable | Default | Required | Description |
 |----------|---------|----------|-------------|
-| `AWS_REGION` | `us-east-1` | No | AWS region for Cognito |
-| `COGNITO_DOMAIN` | `your-domain` | No | Cognito domain name |
-| `USER_POOL_ID` | `your-user-pool-id` | No | Cognito User Pool ID |
-| `USER_POOL_CLIENT_ID` | `your-app-client-id` | No | Cognito App Client ID |
-| `USER_POOL_CLIENT_SECRET` | `your-app-client-secret` | No | Cognito App Client Secret |
+| `GOOGLE_CLIENT_ID` | _(empty)_ | No | Google OAuth client ID. With the secret, enables "Sign in with Google". |
+| `GOOGLE_CLIENT_SECRET` | _(empty)_ | No | Google OAuth client secret |
+| `ENABLE_DEV_LOGIN` | `False` | No | "Continue as dev user" sign-in. Local development only. |
+| `DEV_LOGIN_EMAIL` | `devuser@example.com` | No | Email of the dev-login user |
+| `DEV_LOGIN_NAME` | `Dev User` | No | Name of the dev-login user |
+| `TRUST_PROXY_HEADERS` | `False` | No | Trust `X-Forwarded-*` headers (set behind a TLS-terminating proxy so OAuth redirect URIs use https) |
+| `ASSISTANT_ENABLED` | `False` | No | Re-enable the legacy Assistants-API chat (OpenAI retired that API on 2026-08-26) |
 
 ### OpenProject Integration
 
@@ -118,11 +120,9 @@ POSTGRES_HOST=your-production-db-host
 REDIS_HOST=your-production-redis-host
 FLASK_APP_SECRET=your-super-secure-production-secret
 MASTER_ENCRYPTION_KEY=your-super-secure-production-master-key
-AWS_REGION=us-east-1
-COGNITO_DOMAIN=your-cognito-domain
-USER_POOL_ID=your-user-pool-id
-USER_POOL_CLIENT_ID=your-client-id
-USER_POOL_CLIENT_SECRET=your-client-secret
+GOOGLE_CLIENT_ID=your-google-client-id
+GOOGLE_CLIENT_SECRET=your-google-client-secret
+TRUST_PROXY_HEADERS=True
 ```
 
 ### Kubernetes Environment
@@ -201,8 +201,8 @@ required_vars = [
    - Check if Redis is running
 
 4. **Authentication Errors**
-   - Verify Cognito configuration
-   - Check redirect URIs
+   - Verify `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
+   - Check the redirect URI registered in Google Cloud (`<app URL>/auth/google/callback`)
    - Ensure client secrets are correct
 
 ### Debug Mode
@@ -248,4 +248,4 @@ Variables are loaded in this order:
 
 - [Setup Guide](./SETUP.md) - Initial setup instructions
 - [Deployment Guide](./DEPLOYMENT.md) - Production deployment
-- [Security Guide](./SECURITY.md) - Security best practices 
+- [Security Guide](./SECURITY.md) - Security best practices 
