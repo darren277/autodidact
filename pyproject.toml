@@ -20,6 +20,9 @@ dependencies = [
     "redis>=5.2",
     "sqlalchemy>=2.0",
     "cryptography>=43",
+    # Lesson content is Markdown: rendered server-side, then sanitized
+    "markdown>=3.7",
+    "nh3>=0.2.18",
     # Integrations (OpenProject import in utils/op2auto.py needs pyopenproject, which pins
     # requests 2.25 / PyYAML 5.3 and cannot install alongside the rest: see README)
     "openai>=1.68",
