@@ -255,51 +255,8 @@ document.addEventListener('DOMContentLoaded', function() {
             });
     }
 
-    // Helper: Save message to DB (if possible)
-    function saveMessageToDB(type, content) {
-        if (!chatHistoryLoadedFromDB) return;
-        fetch(`/api/chat_history/${lessonData.id}`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-            },
-            body: JSON.stringify({ type, content })
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.messages) {
-                chatHistory = data.messages;
-                saveChatToLocalStorage();
-            }
-        })
-        .catch(err => {
-            console.warn('Failed to save chat message to DB:', err);
-        });
-    }
-
-    // Helper: Save complete assistant message to DB
-    function saveCompleteAssistantMessage(content) {
-        if (!chatHistoryLoadedFromDB) return;
-        fetch(`/api/chat_history/${lessonData.id}`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-            },
-            body: JSON.stringify({ type: 'assistant', content })
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.messages) {
-                chatHistory = data.messages;
-                saveChatToLocalStorage();
-            }
-        })
-        .catch(err => {
-            console.warn('Failed to save assistant message to DB:', err);
-        });
-    }
+    // Questions and answers are saved to the DB by the server (/api/submit_question
+    // and /stream), so the page only keeps a local copy.
 
     // Helper: Clear chat in DB (if possible)
     function clearChatInDB() {
@@ -331,6 +288,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const clearChatBtn = document.getElementById('clear-chat');
     let currentEventSource = null;
     let currentAssistantMessageElement = null;
+    let currentAssistantIndex = null;  // position of the streaming answer in chatHistory
 
     // Clear chat functionality
     if (clearChatBtn) {
@@ -357,10 +315,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const originalBtnText = submitBtn.innerHTML;
 
             // Add user message to chat
-            addChatMessage('user', questionText);
-            chatHistory.push({type: 'user', content: questionText});
-            saveChatToLocalStorage();
-            saveMessageToDB('user', questionText);
+            addChatMessage('user', questionText);  // the server saves it to the lesson's chat
 
             // Clear input and show loading
             document.getElementById('question-text').value = '';
@@ -467,9 +422,6 @@ document.addEventListener('DOMContentLoaded', function() {
         // After rendering:
         chatHistory.push({type, content});
         saveChatToLocalStorage();
-        if (type === 'user' || type === 'assistant') {
-            saveMessageToDB(type, content);
-        }
         
         return messageDiv;
     }
@@ -482,10 +434,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // Start assistant message
         currentAssistantMessageElement = addChatMessage('assistant', '');
+        currentAssistantIndex = chatHistory.length - 1;
 
         currentEventSource.addEventListener('message', function(event) {
-            const data = event.data;
-            console.log('Raw SSE data:', data);
+            // Each chunk is JSON ({"delta": "..."}) so that newlines survive SSE framing.
+            const data = JSON.parse(event.data).delta;
 
             if (data && currentAssistantMessageElement) {
                 // Append to the assistant's message
@@ -507,6 +460,17 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('submit-question').innerHTML = '<i class="icon-send"></i> Ask';
         });
 
+        // Server-reported failure (bad API key, model error, expired request...).
+        currentEventSource.addEventListener('failure', function(event) {
+            let message = 'Sorry, something went wrong. Please try again.';
+            try { message = JSON.parse(event.data).error || message; } catch (err) {}
+            updateAssistantMessage(assistantResponse ? `${assistantResponse}\n\n_${message}_` : `_${message}_`);
+            currentEventSource.close();
+            chatLoading.style.display = 'none';
+            document.getElementById('submit-question').disabled = false;
+            document.getElementById('submit-question').innerHTML = '<i class="icon-send"></i> Ask';
+        });
+
         currentEventSource.addEventListener('complete', function(event) {
             console.log('COMPLETE event:', event);
             try {
@@ -515,8 +479,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     // Update with final message
                     updateAssistantMessage(parsedData.full_message);
                     
-                    // Save the complete message to database
-                    saveCompleteAssistantMessage(parsedData.full_message);
                 }
             } catch (err) {
                 console.error('Error parsing complete event data:', err);
@@ -544,14 +506,10 @@ document.addEventListener('DOMContentLoaded', function() {
         zeroMd.appendChild(scriptTag);
         contentDiv.appendChild(zeroMd);
 
-        // Only update localStorage for streaming updates, not DB
-        // DB will be saved when the message is complete
-        const lastMessage = chatHistory.find(msg => msg.type === 'assistant' && msg.content !== '');
-        if (lastMessage) {
-            lastMessage.content = content;
-        } else {
-            chatHistory.push({type: 'assistant', content});
+        // Keep the local copy of *this* message current (the server saves the final answer).
+        if (currentAssistantIndex !== null && chatHistory[currentAssistantIndex]) {
+            chatHistory[currentAssistantIndex].content = content;
         }
         saveChatToLocalStorage();
     }
-});
+});

@@ -1,6 +1,9 @@
 *venv/
 .idea/
 .env
+__pycache__/
+*.pyc
+.pytest_cache/
 
 PERSONAL_NOTES.md
 

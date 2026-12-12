@@ -2,6 +2,8 @@
 """
 Database management script for the autodidact application.
 """
+import sys
+
 import psycopg2
 from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
 from flask import Flask

@@ -1,7 +1,7 @@
 """"""
 from flask import jsonify, request, session
 
-from routes.assistant import ask_route
+from routes.assistant import create_job
 
 
 def lesson_route(db, lesson_id):
@@ -193,54 +193,31 @@ def get_lesson_progress_route(lesson_id):
         return jsonify({"error": f"Failed to get progress: {str(e)}"}), 500
 
 def submit_question_route(r):
-    if 'user' not in session:
-        return jsonify({"error": "User not authenticated"}), 401
+    """Lesson tutor: save the question to the lesson's chat and queue it for /stream."""
+    data = request.get_json(silent=True)
+    if not data:
+        return jsonify({"error": "No data provided"}), 400
 
-    try:
-        data = request.get_json()
-        if not data:
-            return jsonify({"error": "No data provided"}), 400
+    lesson_id = data.get('lesson_id')
+    question = (data.get('question') or '').strip()
+    if not lesson_id or not question:
+        return jsonify({"error": "Lesson ID and question are required"}), 400
 
-        lesson_id = data.get('lesson_id')
-        question = data.get('question', '').strip()
+    from models.lessons import Lesson
+    from models.user import User
+    from utils.api_key_manager import get_user_api_key
+    lesson = Lesson.query.get(lesson_id)
+    if not lesson:
+        return jsonify({"error": "Lesson not found"}), 404
+    if not get_user_api_key(session['user']['sub']):
+        return jsonify({"error": "No OpenAI API key configured. Please set your API key in Settings."}), 400
 
-        if not lesson_id or not question:
-            return jsonify({"error": "Lesson ID and question are required"}), 400
+    user = User.find_by_sub(session['user']['sub'])
+    if user is None:
+        return jsonify({"error": "User not found"}), 404
+    user.add_chat_message(lesson.id, 'user', question)
 
-        # Get lesson context
-        from models.lessons import Lesson
-        lesson = Lesson.query.get(lesson_id)
-        if not lesson:
-            return jsonify({"error": "Lesson not found"}), 404
-
-        # Check if user has API key configured
-        from utils.api_key_manager import get_user_api_key
-        user_sub = session['user']['sub']
-        api_key = get_user_api_key(user_sub)
-
-        if not api_key:
-            return jsonify({"error": "No OpenAI API key configured. Please set your API key in Settings."}), 400
-
-        # Create context-aware question
-        lesson_context = f"""
-    Lesson Context:
-    Title: {lesson.title}
-    Content: {lesson.content}
-    Module: {lesson.module.title if lesson.module else 'Unknown Module'}
-
-    User Question: {question}
-
-    Please answer the user's question based on the lesson content above. If the question is not related to this lesson, please redirect them to ask about the current lesson material.
-    """
-
-        # Update the request data with the context-aware question
-        data['question'] = lesson_context
-
-        # Use the existing assistant system
-        return ask_route(r)
-
-    except Exception as e:
-        return jsonify({"error": f"Failed to submit question: {str(e)}"}), 500
+    return create_job(r, question, lesson_id=lesson.id)
 
 def chat_history_route(lesson_id):
     if 'user' not in session:
