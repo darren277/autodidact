@@ -10,18 +10,24 @@ objects::
     {"question": "...", "answers": [{"letter": "A", "answer": "..."}, ...],
      "correct": ["D"], "explanation": "..."}
 
-More than one letter in ``correct`` makes a multi-answer question. The legacy capitalised
+More than one letter in ``correct`` makes a multi-answer question.
+
+Optional ``"module"`` and ``"lesson"`` (titles, case-insensitive) attach the deck to a
+module and/or a lesson, which is where the app offers it (lesson page, end of module,
+Practice). A lesson title is looked up within the module when both are given. Titles that
+don't match exactly one row are reported as warnings and left unattached. The legacy capitalised
 keys (Question / Answers / Letter / Answer / Correct / Explanation) are accepted too, so
 old question dumps load unchanged.
 
 Import: ``python manage.py import_decks [folder]`` (default: decks/). Re-importing
 updates cards in place (matched on front text, so their ids and answer history are
-kept); cards no longer in the file are retired, and reappear if added back.
+kept); cards no longer in the file are retired, and reappear if added back. The file is
+the source of truth for attachments too, so re-import after creating the lessons it names.
 """
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -67,6 +73,33 @@ class ImportResult:
     updated: int = 0
     retired: int = 0
     duplicates: int = 0
+    warnings: list[str] = field(default_factory=list)
+
+
+def _resolve_attachments(data: dict, result: ImportResult) -> tuple[int | None, int | None]:
+    """(module_id, lesson_id) from the deck's optional "module"/"lesson" titles."""
+    from sqlalchemy import func
+    from models.lessons import Lesson, Module
+
+    module_id = lesson_id = None
+    module_title, lesson_title = data.get("module"), data.get("lesson")
+    if module_title:
+        matches = Module.query.filter(func.lower(Module.title) == str(module_title).lower()).all()
+        if len(matches) == 1:
+            module_id = matches[0].id
+        else:
+            result.warnings.append(f"module {module_title!r}: {'no match' if not matches else 'ambiguous'}")
+    if lesson_title:
+        q = Lesson.query.filter(func.lower(Lesson.title) == str(lesson_title).lower())
+        if module_id:
+            q = q.filter(Lesson.module_id == module_id)
+        matches = q.all()
+        if len(matches) == 1:
+            lesson_id = matches[0].id
+            module_id = module_id or matches[0].module_id
+        else:
+            result.warnings.append(f"lesson {lesson_title!r}: {'no match' if not matches else 'ambiguous'}")
+    return module_id, lesson_id
 
 
 def import_deck_data(slug: str, data: dict, owner_id: int | None = None, source: str = 'json') -> ImportResult:
@@ -85,6 +118,7 @@ def import_deck_data(slug: str, data: dict, owner_id: int | None = None, source:
     deck.name = data.get("name") or slug.replace("_", " ").title()
     deck.description = data.get("description", "")
     deck.kind = "pairs" if isinstance(raw, dict) else "questions"
+    deck.module_id, deck.lesson_id = _resolve_attachments(data, result)
     db.session.flush()
 
     existing = {c.front_key: c for c in DeckCard.query.filter_by(deck_id=deck.id)}

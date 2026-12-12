@@ -1505,3 +1505,10 @@
 .preview-actions { display: flex; gap: 8px; }
 .chat-preview-note { color: #666; font-size: 0.9em; margin: 8px 0; }
 .is-preview textarea:disabled { background: #f8fafc; cursor: not-allowed; }
+
+/* Quiz yourself (decks attached to this lesson) */
+.lesson-quiz { padding: 8px 0; }
+.lesson-quiz + .lesson-quiz { border-top: 1px solid var(--border-color); }
+.lesson-quiz-name { font-weight: 600; }
+.lesson-quiz-meta { color: #666; font-size: 0.88em; margin: 2px 0 8px; }
+.lesson-quiz form { margin: 0; }

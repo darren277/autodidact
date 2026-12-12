@@ -299,11 +299,8 @@ def view_module(module_id):
 
 @app.route('/module_complete/<module_id>')
 def module_complete(module_id):
-    from models.lessons import Module
-    module = Module.query.get(module_id)
-    if not module:
-        return jsonify({"error": "Module not found"}), 404
-    return render_template('modules/complete.html', module=module)
+    from routes.views.modules import module_complete_route
+    return module_complete_route(module_id)
 
 @app.route('/lo_chat')
 def lo_chat_endpoint():

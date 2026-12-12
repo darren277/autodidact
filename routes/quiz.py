@@ -37,8 +37,50 @@ def _user() -> User:
     return User.find_by_sub(session['user']['sub'])
 
 
-def _visible_decks(user):
+def visible_decks(user):
     return Deck.query.filter(or_(Deck.owner_id.is_(None), Deck.owner_id == user.id))
+
+
+# --- shared helpers (also used by the lesson, module-complete and practice pages) ------
+
+def decks_for(user, lesson_ids=(), module_ids=()):
+    """Decks the user can use that are attached to any of these lessons or modules."""
+    lesson_ids, module_ids = list(lesson_ids), list(module_ids)
+    if not lesson_ids and not module_ids:
+        return []
+    attached = or_(Deck.lesson_id.in_(lesson_ids or [-1]), Deck.module_id.in_(module_ids or [-1]))
+    return visible_decks(user).filter(attached).order_by(Deck.name).all()
+
+
+def card_counts(deck_ids=None) -> dict:
+    q = db.session.query(DeckCard.deck_id, func.count()).filter(DeckCard.retired_at.is_(None))
+    if deck_ids is not None:
+        q = q.filter(DeckCard.deck_id.in_(list(deck_ids) or [-1]))
+    return dict(q.group_by(DeckCard.deck_id).all())
+
+
+def deck_history(user, deck_ids=None) -> dict:
+    """{deck_id: {answers, accuracy, last, finished}} for this user's answers."""
+    q = (db.session.query(QuizAttempt.deck_id, func.count(QuizAnswer.id),
+                          func.sum(case((QuizAnswer.correct, 1), else_=0)), func.max(QuizAnswer.answered_at))
+         .join(QuizAnswer, QuizAnswer.attempt_id == QuizAttempt.id)
+         .filter(QuizAttempt.user_id == user.id))
+    if deck_ids is not None:
+        q = q.filter(QuizAttempt.deck_id.in_(list(deck_ids) or [-1]))
+    history = {deck_id: {'answers': n, 'accuracy': right / n if n else None, 'last': last, 'finished': 0}
+               for deck_id, n, right, last in q.group_by(QuizAttempt.deck_id).all()}
+    for deck_id, finished in (db.session.query(QuizAttempt.deck_id, func.count())
+                              .filter(QuizAttempt.user_id == user.id, QuizAttempt.finished_at.isnot(None))
+                              .group_by(QuizAttempt.deck_id).all()):
+        if deck_id in history:
+            history[deck_id]['finished'] = finished
+    return history
+
+
+def decks_completed(user) -> int:
+    """Distinct decks this user has finished at least once."""
+    return (db.session.query(func.count(func.distinct(QuizAttempt.deck_id)))
+            .filter(QuizAttempt.user_id == user.id, QuizAttempt.finished_at.isnot(None)).scalar() or 0)
 
 
 def _own_attempt(attempt_id) -> QuizAttempt:
@@ -53,18 +95,10 @@ def _own_attempt(attempt_id) -> QuizAttempt:
 @bp.get('/quizzes')
 def index():
     user = _user()
-    decks = _visible_decks(user).order_by(Deck.name).all()
+    decks = visible_decks(user).order_by(Deck.name).all()
 
-    counts = dict(db.session.query(DeckCard.deck_id, func.count())
-                  .filter(DeckCard.retired_at.is_(None)).group_by(DeckCard.deck_id).all())
-    history = {
-        deck_id: {'answers': n, 'accuracy': right / n if n else None, 'last': last}
-        for deck_id, n, right, last in db.session.query(
-            QuizAttempt.deck_id, func.count(QuizAnswer.id),
-            func.sum(case((QuizAnswer.correct, 1), else_=0)), func.max(QuizAnswer.answered_at))
-        .join(QuizAnswer, QuizAnswer.attempt_id == QuizAttempt.id)
-        .filter(QuizAttempt.user_id == user.id).group_by(QuizAttempt.deck_id).all()
-    }
+    counts = card_counts()
+    history = deck_history(user)
 
     r = _redis()
     unfinished = [a for a in QuizAttempt.query.filter_by(user_id=user.id, finished_at=None)
@@ -78,7 +112,7 @@ def index():
 @bp.post('/quizzes/<slug>/start')
 def start(slug):
     user = _user()
-    deck = _visible_decks(user).filter(Deck.slug == slug).first_or_404()
+    deck = visible_decks(user).filter(Deck.slug == slug).first_or_404()
     mode = request.form.get('mode', 'buttons')
     if mode not in MODES:
         abort(400)

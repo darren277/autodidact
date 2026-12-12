@@ -40,3 +40,5 @@
 }
 .practice-actions .hint { color: #777; font-size: 0.9em; }
 .practice-empty { padding: 24px; background: #fff; border: 1px dashed var(--border-color); border-radius: 8px; }
+.practice-quizzes { max-width: none; }
+.practice-quizzes .quiz-back { margin-top: 8px; }

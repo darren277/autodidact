@@ -433,6 +433,32 @@
             </div>
             {% endif %}
 
+            {% if lesson_decks %}
+            <div class="sidebar-card quiz-lesson-card">
+                <div class="card-header">
+                    <h3 class="sidebar-title">Quiz yourself</h3>
+                </div>
+                {% for deck in lesson_decks %}
+                {% set h = deck_history.get(deck.id) %}
+                <div class="lesson-quiz">
+                    <div class="lesson-quiz-name">{{ deck.name }}</div>
+                    <div class="lesson-quiz-meta">
+                        {{ deck_counts.get(deck.id, 0) }} cards{% if h %} · {{ "%.0f"|format(h.accuracy * 100) }}% correct so far{% endif %}
+                    </div>
+                    {% if preview %}
+                    <p class="lesson-quiz-meta">Students can quiz themselves on this deck here.</p>
+                    {% elif deck_counts.get(deck.id) %}
+                    <form method="post" action="{{ url_for('quiz.start', slug=deck.slug) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="mode" value="buttons">
+                        <button type="submit" class="btn btn-primary btn-small">Start quiz</button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
             <div class="sidebar-card chat-card">
                 <div class="card-header">
                     <h3 class="sidebar-title">Learning Assistant</h3>

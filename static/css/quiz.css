@@ -64,3 +64,13 @@
 .quiz-missed li { margin-bottom: 10px; }
 .quiz-summary-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 [hidden] { display: none !important; }
+
+/* module wrap-up */
+.module-complete .quiz-card h2 { margin-top: 0; }
+.module-lessons { list-style: none; padding: 0; margin: 14px 0 0; }
+.module-lessons li { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.module-lessons .mark { width: 18px; text-align: center; color: #999; }
+.module-lessons li.done .mark { color: var(--success-color); font-weight: 700; }
+.quiz-back { margin-top: 20px; }
+.quiz-lesson-card .quiz-start { flex-direction: column; align-items: stretch; }
+.quiz-lesson-card .quiz-start .btn { width: 100%; }

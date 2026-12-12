@@ -148,7 +148,7 @@ def view_module_route(module_id):
             "percentage": int((completed_count / len(lessons)) * 100) if lessons else 0
         },
         "module_download_materials_link": "#",  # TODO: Implement download functionality
-        "module_take_quiz_link": "#",  # TODO: Implement quiz functionality
+        "module_take_quiz_link": url_for('module_complete', module_id=module.id),
         "module_description": f"<p>This module contains {len(lessons)} lessons covering various topics.</p>",
         "lesson_cards": lesson_cards,
         "resources": []  # TODO: Add resources field to model
@@ -177,3 +177,25 @@ def view_module_route(module_id):
         **module_data,
         user=session['user']
     )
+
+
+def module_complete_route(module_id):
+    """End of a module: lesson progress and the module's quizzes."""
+    from models.lessons import Lesson, Module, UserProgress
+    from models.user import User
+    from routes.quiz import card_counts, deck_history, decks_for
+
+    module = Module.query.get(module_id)
+    if not module:
+        return jsonify({"error": "Module not found"}), 404
+    user = User.find_by_sub(session['user']['sub'])
+
+    lessons = Lesson.query.filter_by(module_id=module.id).order_by(Lesson.order, Lesson.id).all()
+    done_ids = {p.lesson_id for p in UserProgress.query.filter(
+        UserProgress.user_id == user.id, UserProgress.lesson_id.in_([l.id for l in lessons] or [-1]),
+        UserProgress.is_completed.is_(True))}
+
+    decks = decks_for(user, lesson_ids=[l.id for l in lessons], module_ids=[module.id])
+    ids = [d.id for d in decks]
+    return render_template('modules/complete.html', module=module, lessons=lessons, done_ids=done_ids,
+                           decks=decks, counts=card_counts(ids), history=deck_history(user, ids))

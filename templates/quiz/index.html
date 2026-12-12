@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "quiz/_deck_card.html" import deck_card %}
 
 {% block title %}Quizzes | Educational Platform{% endblock %}
 
@@ -36,33 +37,7 @@
     {% if decks %}
     <div class="quiz-decks">
         {% for deck in decks %}
-        {% set h = history.get(deck.id) %}
-        <div class="quiz-deck-card">
-            <div class="quiz-deck-head">
-                <h3>{{ deck.name }}</h3>
-                <span class="quiz-badge">{{ 'Questions' if deck.kind == 'questions' else 'Prompt / answer' }}</span>
-            </div>
-            {% if deck.description %}<p class="quiz-description">{{ deck.description }}</p>{% endif %}
-            <p class="quiz-meta">
-                {{ counts.get(deck.id, 0) }} cards ·
-                {% if h %}
-                    {{ "%.0f"|format(h.accuracy * 100) }}% of {{ h.answers }} answers correct, last {{ h.last.strftime('%b %d') }}
-                {% else %}
-                    not tried yet
-                {% endif %}
-            </p>
-            {% if counts.get(deck.id, 0) %}
-            <div class="quiz-start">
-                {% for mode, label in modes.items() %}
-                <form method="post" action="{{ url_for('quiz.start', slug=deck.slug) }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <input type="hidden" name="mode" value="{{ mode }}">
-                    <button type="submit" class="btn {{ 'btn-primary' if loop.first else 'btn-outline' }}">{{ label }}</button>
-                </form>
-                {% endfor %}
-            </div>
-            {% endif %}
-        </div>
+        {{ deck_card(deck, counts.get(deck.id), history.get(deck.id)) }}
         {% endfor %}
     </div>
     {% else %}
