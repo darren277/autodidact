@@ -56,6 +56,7 @@ db.init_app(app)
 # Schema migrations (Flask-Migrate / Alembic): `flask --app main db upgrade`, see docs/SETUP.md.
 # The models are imported here so autogenerate sees every table.
 import models.lessons  # noqa: E402,F401
+import models.quiz  # noqa: E402,F401
 import models.user  # noqa: E402,F401
 from flask_migrate import Migrate  # noqa: E402
 migrate = Migrate(app, db, directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations"))

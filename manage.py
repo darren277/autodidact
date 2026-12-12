@@ -20,6 +20,7 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
 
 import models.lessons  # noqa: E402,F401  (every table, for migrations)
+import models.quiz  # noqa: E402,F401
 import models.user  # noqa: E402,F401
 from flask_migrate import Migrate  # noqa: E402
 Migrate(app, db, directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations"))
@@ -67,6 +68,23 @@ def create_database():
     except Exception as e:
         print(f"Error creating database: {e}")
         sys.exit(1)
+
+def import_decks(folder=None):
+    """Upsert quiz decks from JSON files (default: decks/). See lib/quiz/decks.py."""
+    from pathlib import Path
+    from lib.quiz.decks import import_decks as _import
+    folder = Path(folder or os.path.join(os.path.dirname(os.path.abspath(__file__)), "decks"))
+    if not folder.is_dir():
+        print(f"No such folder: {folder}")
+        sys.exit(1)
+    with app.app_context():
+        if 'deck' not in db.inspect(db.engine).get_table_names():
+            print("The quiz tables don't exist yet. Run `python manage.py upgrade_db` first.")
+            sys.exit(1)
+        for r in _import(folder):
+            extra = f", {r.duplicates} duplicate fronts skipped" if r.duplicates else ""
+            print(f"{r.slug}: {r.added} added, {r.updated} updated, {r.retired} retired{extra}")
+
 
 def create_tables():
     """Kept for existing scripts and the Makefile: the schema now comes from migrations."""
@@ -393,6 +411,7 @@ if __name__ == '__main__':
         print("Usage: python manage.py <command>")
         print("Commands:")
         print("  upgrade_db - Apply schema migrations (create_tables is an alias)")
+        print("  import_decks [folder] - Import quiz decks from JSON files (default: decks/)")
         print("  drop_tables - Drop all database tables")
         print("  seed_data - Seed database with example data")
         print("  show_tables - Show all tables and their contents")
@@ -405,6 +424,8 @@ if __name__ == '__main__':
         create_database()
     elif command in ('upgrade_db', 'create_tables', 'create_chat_tables'):
         upgrade_db()
+    elif command == 'import_decks':
+        import_decks(sys.argv[2] if len(sys.argv) > 2 else None)
     elif command == 'drop_tables':
         drop_tables()
     elif command == 'seed_data':
