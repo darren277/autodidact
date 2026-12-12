@@ -21,6 +21,7 @@ from routes.views.courses import create_course_route, edit_course_route, delete_
 from routes.views.dashboard import dashboard_route, toggle_mode_route
 from routes.views.lessons import view_lesson_route, preview_lesson_route
 from routes.views.modules import create_module_route, edit_module_route, view_module_route
+from routes.views.practice import practice_route
 from routes.views.notes import cornell_notes_route, digital_notebook_route, mindmap_route, stickynotes_route, \
     vintage_cards_route, augmented_notes_route
 from utils.convert_to_markdown import convert_to_simple_markdown
@@ -172,7 +173,7 @@ def module(module_id):
 
 @app.route('/practice')
 def practice():
-    return render_template('practice.html', active_page='practice')
+    return practice_route()
 
 @app.route('/api/lessons', methods=['GET', 'POST'])
 def api_lessons():
