@@ -86,3 +86,20 @@ def test_drifted_legacy_database_is_refused(scratch_app):
         with pytest.raises(SchemaDriftError, match="legacy_flag"):
             upgrade_database()
         assert "alembic_version" not in sa.inspect(db.engine).get_table_names()
+
+
+def test_0003_refuses_to_drop_a_legacy_quiz_table_with_rows(scratch_app):
+    from utils.db_migrations import upgrade_database
+    from flask_migrate import upgrade
+    with scratch_app.app_context():
+        upgrade(revision="0002")
+        with db.engine.begin() as conn:
+            conn.execute(sa.text("INSERT INTO quiz (content) VALUES ('old')"))
+        with pytest.raises(SystemExit):  # Flask-Migrate logs the error and exits 1, stopping a deploy
+            upgrade_database()
+        assert sa.inspect(db.engine).has_table("quiz")
+
+        with db.engine.begin() as conn:
+            conn.execute(sa.text("DELETE FROM quiz"))
+        upgrade_database()
+        assert not sa.inspect(db.engine).has_table("quiz")
