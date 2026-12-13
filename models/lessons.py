@@ -6,6 +6,9 @@
 from database import db
 from datetime import datetime
 
+from models.curriculum import (course_prerequisite, lesson_prerequisite, module_prerequisite,
+                               prerequisites_relationship)
+
 class Lesson(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(100))
@@ -20,7 +23,6 @@ class Lesson(db.Model):
     estimated_time_minutes = db.Column(db.Integer, default=30)
     difficulty = db.Column(db.String(20), default='beginner')  # beginner, intermediate, advanced
     tags = db.Column(db.Text)  # JSON string for tags
-    learning_objectives = db.Column(db.Text)  # JSON string for learning objectives
     examples = db.Column(db.Text)  # Examples content
     exercises = db.Column(db.Text)  # Exercises content
     attachments = db.Column(db.Text)  # JSON string for attachments
@@ -32,8 +34,12 @@ class Lesson(db.Model):
     order = db.Column(db.Integer, default=1)  # Order within module
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    prerequisites = db.Column(db.Text)  # JSON string for prerequisite lesson IDs
     related_lessons = db.Column(db.Text)  # JSON string for related lesson IDs
+
+    objectives = db.relationship('LearningObjective', back_populates='lesson', lazy='select',
+                                 order_by='(LearningObjective.order, LearningObjective.id)',
+                                 cascade='all, delete-orphan', passive_deletes=True)
+    prerequisites = prerequisites_relationship('Lesson', lesson_prerequisite, 'lesson')
 
     def __repr__(self):
         return f"Lesson('{self.title}')"
@@ -50,7 +56,7 @@ class Lesson(db.Model):
             'estimated_time_minutes': self.estimated_time_minutes,
             'difficulty': self.difficulty,
             'tags': self.get_tags(),
-            'learning_objectives': self.get_learning_objectives(),
+            'learning_objectives': [o.json() for o in self.objectives],
             'examples': self.examples,
             'exercises': self.exercises,
             'attachments': self.get_attachments(),
@@ -60,7 +66,7 @@ class Lesson(db.Model):
             'order': self.order,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
-            'prerequisites': self.get_prerequisites(),
+            'prerequisites': [p.id for p in self.prerequisites],
             'related_lessons': self.get_related_lessons()
         }
     
@@ -75,14 +81,8 @@ class Lesson(db.Model):
             return []
     
     def get_learning_objectives(self):
-        """Parse and return learning objectives as list"""
-        if not self.learning_objectives:
-            return []
-        try:
-            import json
-            return json.loads(self.learning_objectives)
-        except:
-            return []
+        """The objectives' statements, in order (see `objectives` for the full rows)."""
+        return [o.statement for o in self.objectives]
     
     def get_attachments(self):
         """Parse and return attachments as list"""
@@ -91,16 +91,6 @@ class Lesson(db.Model):
         try:
             import json
             return json.loads(self.attachments)
-        except:
-            return []
-    
-    def get_prerequisites(self):
-        """Parse and return prerequisites as list of lesson IDs"""
-        if not self.prerequisites:
-            return []
-        try:
-            import json
-            return json.loads(self.prerequisites)
         except:
             return []
     
@@ -125,7 +115,6 @@ class Module(db.Model):
     learning_outcomes = db.Column(db.Text)  # JSON string for learning outcomes
     featured_image = db.Column(db.String(500))  # URL to featured image
     attachments = db.Column(db.Text)  # JSON string for attachments
-    prerequisites = db.Column(db.Text)  # JSON string for prerequisite module IDs
     related_modules = db.Column(db.Text)  # JSON string for related module IDs
     published = db.Column(db.Boolean, default=False)  # Publication status
     order = db.Column(db.Integer, default=1)  # Order within course
@@ -134,6 +123,7 @@ class Module(db.Model):
     
     lessons = db.relationship('Lesson', backref='module', lazy=True)
     course_id = db.Column(db.Integer, db.ForeignKey('course.id'))
+    prerequisites = prerequisites_relationship('Module', module_prerequisite, 'module')
 
     def __repr__(self):
         return f"Module('{self.title}')"
@@ -149,7 +139,7 @@ class Module(db.Model):
             'learning_outcomes': self.get_learning_outcomes(),
             'featured_image': self.featured_image,
             'attachments': self.get_attachments(),
-            'prerequisites': self.get_prerequisites(),
+            'prerequisites': [p.id for p in self.prerequisites],
             'related_modules': self.get_related_modules(),
             'published': self.published,
             'order': self.order,
@@ -179,16 +169,6 @@ class Module(db.Model):
         except:
             return []
     
-    def get_prerequisites(self):
-        """Parse and return prerequisites as list of module IDs"""
-        if not self.prerequisites:
-            return []
-        try:
-            import json
-            return json.loads(self.prerequisites)
-        except:
-            return []
-    
     def get_related_modules(self):
         """Parse and return related modules as list of module IDs"""
         if not self.related_modules:
@@ -206,14 +186,24 @@ class Course(db.Model):
     description = db.Column(db.Text)
     overview = db.Column(db.Text)
     objectives = db.Column(db.Text)  # JSON string for course objectives
-    prerequisites = db.Column(db.Text)  # JSON string for course prerequisites
+    requirements = db.Column(db.Text)  # JSON list of free-text entry requirements ("basic algebra")
     featured_image = db.Column(db.String(500))  # URL to featured image
     attachments = db.Column(db.Text)  # JSON string for attachments
     published = db.Column(db.Boolean, default=False)  # Publication status
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
+    # Syllabus fields: a course is a syllabus.
+    code = db.Column(db.String(50))              # e.g. "ANTH 101"
+    credits = db.Column(db.Float)
+    term = db.Column(db.String(50))              # e.g. "Winter 2027"
+    estimated_hours = db.Column(db.Integer)      # total study hours
+    rationale = db.Column(db.Text)               # who it's for and why (the "business case")
+
     modules = db.relationship('Module', backref='course', lazy=True)
+    prerequisites = prerequisites_relationship('Course', course_prerequisite, 'course')
+    curriculum_links = db.relationship('CurriculumCourse', back_populates='course',
+                                       cascade='all, delete-orphan', passive_deletes=True)
 
     def __repr__(self):
         return f"Course('{self.title}')"
@@ -225,7 +215,13 @@ class Course(db.Model):
             'description': self.description,
             'overview': self.overview,
             'objectives': self.get_objectives(),
-            'prerequisites': self.get_prerequisites(),
+            'requirements': self.get_requirements(),
+            'prerequisites': [p.id for p in self.prerequisites],
+            'code': self.code,
+            'credits': self.credits,
+            'term': self.term,
+            'estimated_hours': self.estimated_hours,
+            'rationale': self.rationale,
             'featured_image': self.featured_image,
             'attachments': self.get_attachments(),
             'published': self.published,
@@ -244,13 +240,13 @@ class Course(db.Model):
         except:
             return []
     
-    def get_prerequisites(self):
-        """Parse and return prerequisites as list"""
-        if not self.prerequisites:
+    def get_requirements(self):
+        """Parse and return the free-text entry requirements as a list"""
+        if not self.requirements:
             return []
         try:
             import json
-            return json.loads(self.prerequisites)
+            return json.loads(self.requirements)
         except:
             return []
     

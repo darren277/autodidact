@@ -24,8 +24,7 @@ dependencies = [
     # Lesson content is Markdown: rendered server-side, then sanitized
     "markdown>=3.7",
     "nh3>=0.2.18",
-    # Integrations (OpenProject import in utils/op2auto.py needs pyopenproject, which pins
-    # requests 2.25 / PyYAML 5.3 and cannot install alongside the rest: see README)
+    # Integrations (OpenProject import uses plain `requests` against API v3: lib/apis/openproject.py)
     "openai>=1.68",
     "google-api-python-client>=2.150",
     "google-auth>=2.35",

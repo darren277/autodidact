@@ -2,6 +2,7 @@
 """
 Database management script for the autodidact application.
 """
+import json
 import os
 import sys
 
@@ -20,6 +21,7 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
 
 import models.lessons  # noqa: E402,F401  (every table, for migrations)
+import models.curriculum  # noqa: E402,F401
 import models.quiz  # noqa: E402,F401
 import models.user  # noqa: E402,F401
 from flask_migrate import Migrate  # noqa: E402
@@ -88,6 +90,122 @@ def import_decks(folder=None):
                 print(f"  warning: {w} (left unattached)")
 
 
+def _owner_id(email):
+    """The id of the user with this email (for --owner), exiting with a message if there's none."""
+    if not email:
+        return None
+    user = User.query.filter(db.func.lower(User.email) == email.strip().lower()).first()
+    if user is None:
+        print(f"No user with email {email!r} (sign in once first, or use another --owner)")
+        sys.exit(1)
+    return user.id
+
+
+def import_curriculum(args):
+    """Import a curriculum bundle (JSON). See lib/edu/bundle.py and docs/CURRICULA.md."""
+    import argparse
+    from lib.edu.bundle import BundleError, import_bundle
+    p = argparse.ArgumentParser(prog="manage.py import_curriculum")
+    p.add_argument("file", help="bundle file (.json), or - for stdin")
+    p.add_argument("--dry-run", action="store_true", help="report what would change, write nothing")
+    p.add_argument("--overwrite", action="store_true", help="apply the bundle even over rows edited here")
+    p.add_argument("--source", help="source name (default: the bundle's own, else 'bundle')")
+    p.add_argument("--instance", help="source instance, e.g. a base URL (default: the bundle's own)")
+    p.add_argument("--owner", help="email of the user who owns the curriculum and the exams' draft quizzes")
+    a = p.parse_args(args)
+    try:
+        text = sys.stdin.read() if a.file == "-" else open(a.file, encoding="utf-8").read()
+        bundle = json.loads(text)
+    except (OSError, ValueError) as e:
+        print(f"Can't read {a.file}: {e}")
+        sys.exit(1)
+    with app.app_context():
+        try:
+            result = import_bundle(bundle, source=a.source, instance=a.instance, owner_id=_owner_id(a.owner),
+                                   overwrite=a.overwrite, dry_run=a.dry_run)
+        except BundleError as e:
+            print(e)
+            sys.exit(1)
+    print(result.summary())
+    if result.course_ids:
+        print("  course ids: " + ", ".join(map(str, result.course_ids))
+              + (f"; curriculum id: {result.curriculum_id}" if result.curriculum_id else ""))
+
+
+def import_openproject(args):
+    """Import an OpenProject project (and its subprojects) as a curriculum. See lib/edu/op_import.py."""
+    import argparse
+    from lib.apis.openproject import OpenProjectClient, OpenProjectError
+    from lib.edu.bundle import BundleError, import_bundle
+    from lib.edu.op_import import project_to_bundle
+    from settings import OPENPROJECT_API_KEY, OPENPROJECT_URL
+    p = argparse.ArgumentParser(prog="manage.py import_openproject")
+    p.add_argument("project", help="project id or identifier, e.g. anthropology or learning")
+    p.add_argument("--url", default=OPENPROJECT_URL, help="OpenProject base URL (default: OPENPROJECT_URL)")
+    p.add_argument("--owner", help="email of the user who owns the curriculum and the exams' draft quizzes")
+    p.add_argument("--no-subprojects", action="store_true", help="import only this project, as one course")
+    p.add_argument("--dry-run", action="store_true", help="report what would change, write nothing")
+    p.add_argument("--overwrite", action="store_true", help="apply OpenProject's version even over edits made here")
+    p.add_argument("--save-bundle", metavar="FILE", help="also write the bundle that was built, to inspect or reuse")
+    a = p.parse_args(args)
+    try:
+        client = OpenProjectClient(a.url, OPENPROJECT_API_KEY)
+        bundle, warnings = project_to_bundle(client, a.project, subprojects=not a.no_subprojects)
+    except OpenProjectError as e:
+        print(e)
+        sys.exit(1)
+    if a.save_bundle:
+        with open(a.save_bundle, "w", encoding="utf-8") as f:
+            f.write(json.dumps(bundle, indent=2, ensure_ascii=False) + "\n")
+        print(f"Wrote {a.save_bundle}")
+    with app.app_context():
+        try:
+            result = import_bundle(bundle, owner_id=_owner_id(a.owner), overwrite=a.overwrite, dry_run=a.dry_run)
+        except BundleError as e:
+            print(e)
+            sys.exit(1)
+    result.warnings[:0] = warnings
+    print(result.summary())
+    if result.course_ids:
+        print("  course ids: " + ", ".join(map(str, result.course_ids))
+              + (f"; curriculum id: {result.curriculum_id}" if result.curriculum_id else ""))
+
+
+def export_curriculum(args):
+    """Export courses or a curriculum as a bundle (JSON)."""
+    import argparse
+    from lib.edu.bundle import export_bundle
+    from models.curriculum import Curriculum
+    p = argparse.ArgumentParser(prog="manage.py export_curriculum")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--course", type=int, action="append", help="course id (repeatable)")
+    g.add_argument("--curriculum", type=int, help="curriculum id")
+    p.add_argument("-o", "--output", help="output file (default: stdout)")
+    p.add_argument("--instance", default="", help="this autodidact's address, recorded in the bundle")
+    a = p.parse_args(args)
+    with app.app_context():
+        if a.curriculum:
+            cur = db.session.get(Curriculum, a.curriculum)
+            if cur is None:
+                print(f"No curriculum {a.curriculum}")
+                sys.exit(1)
+            bundle = export_bundle(curriculum=cur, instance=a.instance)
+        else:
+            courses = [db.session.get(Course, i) for i in a.course]
+            missing = [i for i, c in zip(a.course, courses) if c is None]
+            if missing:
+                print("No course " + ", ".join(map(str, missing)))
+                sys.exit(1)
+            bundle = export_bundle(courses=courses, instance=a.instance)
+    text = json.dumps(bundle, indent=2, ensure_ascii=False) + "\n"
+    if a.output:
+        with open(a.output, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"Wrote {a.output}")
+    else:
+        sys.stdout.write(text)
+
+
 def create_tables():
     """Kept for existing scripts and the Makefile: the schema now comes from migrations."""
     upgrade_db()
@@ -133,6 +251,11 @@ def drop_tables():
                 print("You may need to manually drop tables or use database management tools.")
                 raise
 
+def _lo(statement, blooms_level, order):
+    from models.curriculum import LearningObjective
+    return LearningObjective(statement=statement, blooms_level=blooms_level, order=order)
+
+
 def seed_example_data():
     """Seed the database with example data."""
     with app.app_context():
@@ -155,7 +278,8 @@ def seed_example_data():
         print("Note: Test user has a placeholder API key. Replace with a real key for actual testing.")
         
         # Create a sample course
-        course = Course(title="Introduction to Programming")
+        course = Course(title="Introduction to Programming", code="PROG 101", credits=3, estimated_hours=40,
+                        rationale="For complete beginners who want to write small, useful Python programs.")
         db.session.add(course)
         db.session.commit()
         
@@ -174,7 +298,7 @@ def seed_example_data():
                 estimated_time_minutes=30,
                 difficulty="beginner",
                 tags='["Python", "Variables", "Data Types"]',
-                learning_objectives='["Understand what variables are", "Learn about different data types", "Practice creating and using variables"]',
+                objectives=[_lo("Understand what variables are", "understand", 1), _lo("Learn about different data types", "remember", 2), _lo("Practice creating and using variables", "apply", 3)],
                 examples="```python\n# String variable\nname = 'John'\n\n# Integer variable\nage = 25\n\n# Float variable\nheight = 5.9\n\n# Boolean variable\nis_student = True\n```",
                 exercises="1. Create a variable called 'city' and assign it the value 'New York'\n2. Create a variable called 'population' and assign it the value 8336817\n3. Print both variables using the print() function",
                 overview="This lesson introduces the fundamental concept of variables and the basic data types in Python."
@@ -187,7 +311,7 @@ def seed_example_data():
                 estimated_time_minutes=45,
                 difficulty="beginner",
                 tags='["Python", "Control Flow", "Loops", "Conditionals"]',
-                learning_objectives='["Understand if/elif/else statements", "Learn about for and while loops", "Practice writing conditional logic"]',
+                objectives=[_lo("Understand if/elif/else statements", "understand", 1), _lo("Learn about for and while loops", "remember", 2), _lo("Practice writing conditional logic", "apply", 3)],
                 examples="```python\n# If statement\nif age >= 18:\n    print('Adult')\nelif age >= 13:\n    print('Teenager')\nelse:\n    print('Child')\n\n# For loop\nfor i in range(5):\n    print(i)\n```",
                 exercises="1. Write a program that checks if a number is positive, negative, or zero\n2. Create a loop that prints the first 10 even numbers\n3. Write a program that finds the largest number in a list",
                 overview="This lesson covers the essential control flow structures that allow you to make decisions and repeat code in Python."
@@ -200,7 +324,7 @@ def seed_example_data():
                 estimated_time_minutes=0,
                 difficulty="intermediate",
                 tags='["Python", "Functions", "Code Organization"]',
-                learning_objectives='["Define and call functions", "Understand parameters and return values", "Learn about scope and local variables"]',
+                objectives=[_lo("Define and call functions", "apply", 1), _lo("Understand parameters and return values", "understand", 2), _lo("Learn about scope and local variables", "remember", 3)],
                 examples="```python\n# Simple function\ndef greet(name):\n    return f'Hello, {name}!'\n\n# Function with multiple parameters\ndef add_numbers(a, b):\n    return a + b\n\n# Function with default parameters\ndef greet_with_title(name, title='Mr.'):\n    return f'Hello, {title} {name}!'\n```",
                 exercises="1. Create a function that calculates the area of a circle\n2. Write a function that checks if a number is prime\n3. Create a function that reverses a string",
                 overview="This lesson teaches you how to create and use functions to organize and reuse your code effectively."
@@ -209,6 +333,8 @@ def seed_example_data():
         
         for lesson in lessons:
             db.session.add(lesson)
+        lessons[1].prerequisites.append(lessons[0])  # Control Flow requires Variables
+        lessons[2].prerequisites.append(lessons[1])  # Functions requires Control Flow
         
         # Create sample calendar events
         from datetime import datetime, timedelta
@@ -258,15 +384,6 @@ def seed_example_data():
         
         db.session.commit()
         print("Example data seeded successfully!")
-
-def migrate(course_name: str):
-    from utils.op2auto import export_project
-
-    project = export_project(course_name)
-
-    if project is None:
-        print(f"Project not found: {course_name}")
-        return
 
 def migrate_chat_history():
     """Migrate from old ChatHistory model to new Chat and Message models."""
@@ -405,6 +522,9 @@ if __name__ == '__main__':
         print("Commands:")
         print("  upgrade_db - Apply schema migrations (create_tables is an alias)")
         print("  import_decks [folder] - Import quiz decks from JSON files (default: decks/)")
+        print("  import_curriculum <file> [--dry-run] [--overwrite] - Import a curriculum bundle")
+        print("  export_curriculum (--course ID ... | --curriculum ID) [-o FILE] - Export a bundle")
+        print("  import_openproject <project> [--dry-run] [--owner EMAIL] - Import an OpenProject project")
         print("  drop_tables - Drop all database tables")
         print("  seed_data - Seed database with example data")
         print("  show_tables - Show all tables and their contents")
@@ -419,6 +539,10 @@ if __name__ == '__main__':
         upgrade_db()
     elif command == 'import_decks':
         import_decks(sys.argv[2] if len(sys.argv) > 2 else None)
+    elif command == 'import_curriculum':
+        import_curriculum(sys.argv[2:])
+    elif command == 'export_curriculum':
+        export_curriculum(sys.argv[2:])
     elif command == 'drop_tables':
         drop_tables()
     elif command == 'seed_data':
@@ -427,13 +551,8 @@ if __name__ == '__main__':
         show_tables()
     elif command == 'migrate_chat_history':
         migrate_chat_history()
-    elif sys.argv[1] == "migrate":
-        if len(sys.argv) < 3:
-            print("Usage: python manage.py migrate <course_name>")
-            sys.exit(1)
-        course_identifier = sys.argv[2]
-        print(f"Importing course: {course_identifier}")
-        migrate(course_identifier)
+    elif command == 'import_openproject':
+        import_openproject(sys.argv[2:])
     else:
         print(f"Unknown command: {command}")
         sys.exit(1)

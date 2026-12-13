@@ -81,7 +81,13 @@ MASTER_ENCRYPTION_KEY=your-master-key
 
 ### OpenProject Integration
 
-This is going to be something added from the `settings` page from inside the app, on a per user basis, if so desired.
+| Variable | Default | Required | Description |
+|----------|---------|----------|-------------|
+| `OPENPROJECT_URL` | - | For `import_openproject` | Base URL of the OpenProject server (e.g. `https://op.example.com`) |
+| `OPENPROJECT_API_KEY` | - | For `import_openproject` | An API token (OpenProject: My account → Access tokens → API) |
+
+Used only by `manage.py import_openproject` (see [Curricula](./CURRICULA.md#openproject)). A per-user
+connection from the settings page is planned.
 
 ### Kubernetes Deployment Variables
 
@@ -247,4 +253,4 @@ Variables are loaded in this order:
 
 - [Setup Guide](./SETUP.md) - Initial setup instructions
 - [Deployment Guide](./DEPLOYMENT.md) - Production deployment
-- [Security Guide](./SECURITY.md) - Security best practices 
+- [Security Guide](./SECURITY.md) - Security best practices 

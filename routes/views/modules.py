@@ -1,6 +1,22 @@
 """"""
 from flask import render_template, request, redirect, url_for, flash, session, jsonify
 
+def _other_modules(module):
+    """Every module except this one, for the prerequisite / related pickers."""
+    from models.lessons import Module
+    q = Module.query.order_by(Module.course_id, Module.order, Module.id)
+    return [m for m in q.all() if m.id != module.id]
+
+
+def _set_prerequisites_from_form(module):
+    """Replace the module's prerequisites with the ids picked in the form (refusing cycles)."""
+    from lib.edu.graph import set_prerequisites
+    from models.lessons import Module
+    ids = [int(p) for p in request.form.getlist('prerequisites[]') if p.isdigit()]
+    picked = Module.query.filter(Module.id.in_(ids)).all() if ids else []
+    set_prerequisites(module, [m for m in picked if m is not module])
+
+
 def create_module_route(db):
     from models.lessons import Module, Course
 
@@ -8,7 +24,8 @@ def create_module_route(db):
     if request.method == 'GET':
         # Create an empty module object for the form
         empty_module = Module()
-        return render_template('modules/edit.html', module=empty_module, courses=courses)
+        return render_template('modules/edit.html', module=empty_module, courses=courses,
+                               other_modules=_other_modules(empty_module))
 
     elif request.method == 'POST':
         # Create new module with form data
@@ -22,10 +39,12 @@ def create_module_route(db):
         import json
         learning_outcomes = request.form.getlist('learning_outcomes[]')
         module.learning_outcomes = json.dumps([outcome.strip() for outcome in learning_outcomes if outcome.strip()])
-        prerequisites = request.form.getlist('prerequisites[]')
         related_modules = request.form.getlist('related_modules[]')
-        module.prerequisites = json.dumps([int(p) for p in prerequisites if p.isdigit()])
         module.related_modules = json.dumps([int(r) for r in related_modules if r.isdigit()])
+        try:
+            _set_prerequisites_from_form(module)
+        except ValueError as e:
+            flash(f'Prerequisites not saved: {e}', 'error')
         try:
             db.session.add(module)
             db.session.commit()
@@ -34,7 +53,8 @@ def create_module_route(db):
         except Exception as e:
             db.session.rollback()
             flash(f'Error creating module: {str(e)}', 'error')
-            return render_template('modules/edit.html', module=module, courses=courses)
+            return render_template('modules/edit.html', module=module, courses=courses,
+                                   other_modules=_other_modules(module))
 
 
 def edit_module_route(db, module_id):
@@ -46,7 +66,8 @@ def edit_module_route(db, module_id):
         if not module:
             flash('Module not found', 'error')
             return redirect(url_for('list_modules'))
-        return render_template('modules/edit.html', module=module, courses=courses)
+        return render_template('modules/edit.html', module=module, courses=courses,
+                                   other_modules=_other_modules(module))
 
     elif request.method == 'POST':
         module = Module.query.get(module_id)
@@ -62,10 +83,12 @@ def edit_module_route(db, module_id):
         import json
         learning_outcomes = request.form.getlist('learning_outcomes[]')
         module.learning_outcomes = json.dumps([outcome.strip() for outcome in learning_outcomes if outcome.strip()])
-        prerequisites = request.form.getlist('prerequisites[]')
         related_modules = request.form.getlist('related_modules[]')
-        module.prerequisites = json.dumps([int(p) for p in prerequisites if p.isdigit()])
         module.related_modules = json.dumps([int(r) for r in related_modules if r.isdigit()])
+        try:
+            _set_prerequisites_from_form(module)
+        except ValueError as e:
+            flash(f'Prerequisites not saved: {e}', 'error')
         try:
             db.session.commit()
             flash('Module updated successfully!', 'success')
@@ -73,7 +96,8 @@ def edit_module_route(db, module_id):
         except Exception as e:
             db.session.rollback()
             flash(f'Error updating module: {str(e)}', 'error')
-            return render_template('modules/edit.html', module=module, courses=courses)
+            return render_template('modules/edit.html', module=module, courses=courses,
+                                   other_modules=_other_modules(module))
 
 def view_module_route(module_id):
     from models.lessons import Module, Lesson
@@ -154,14 +178,8 @@ def view_module_route(module_id):
         "resources": []  # TODO: Add resources field to model
     }
 
-    # Fetch prerequisite and related modules
-    prereq_modules = {}
+    # Fetch related modules (prerequisites are module.prerequisites)
     related_modules = {}
-
-    if module.get_prerequisites():
-        prereq_ids = module.get_prerequisites()
-        prereq_modules_list = Module.query.filter(Module.id.in_(prereq_ids)).all()
-        prereq_modules = {m.id: m for m in prereq_modules_list}
 
     if module.get_related_modules():
         related_ids = module.get_related_modules()
@@ -172,7 +190,6 @@ def view_module_route(module_id):
         'modules/view.html',
         active_page=f'module_{module_id}',
         module=module,  # Pass the module object for teacher view
-        prereq_modules=prereq_modules,
         related_modules=related_modules,
         **module_data,
         user=session['user']

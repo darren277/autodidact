@@ -32,9 +32,9 @@ seed-data:
 drop:
 	uv run python manage.py drop
 
-# Usage: make migrate COURSE_ID=anthropology
-migrate-openproject:
-	uv run python manage.py migrate $(COURSE_ID)
+# Usage: make import-openproject PROJECT=learning [OWNER=you@example.com] [ARGS=--dry-run]
+import-openproject:
+	uv run python manage.py import_openproject $(PROJECT) $(if $(OWNER),--owner $(OWNER)) $(ARGS)
 
 
 

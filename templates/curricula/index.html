@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Curricula | Educational Platform{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/curricula.css') }}">
+{% endblock %}
+
+{% block breadcrumb %}
+    <span><a href="{{ url_for('dashboard') }}">Dashboard</a></span>
+    <span>Curricula</span>
+{% endblock %}
+
+{% block page_title %}Curricula{% endblock %}
+
+{% block content %}
+<div class="curricula-page">
+    <p class="curricula-intro">A curriculum is a set of courses in order, with prerequisites between them.
+        Open one to see what you can learn next.</p>
+    {% if teacher %}
+    <p><a href="{{ url_for('curricula.create') }}" class="btn btn-primary">New curriculum</a></p>
+    {% endif %}
+
+    {% if rows %}
+    <div class="curricula-list">
+        {% for row in rows %}
+        {% set cur = row.curriculum %}
+        <a class="curriculum-card" href="{{ url_for('curricula.view', curriculum_id=cur.id) }}">
+            <span class="curriculum-title">{{ cur.title }}{% if not cur.published %} <span class="badge-draft">Draft</span>{% endif %}</span>
+            {% if cur.description %}<span class="curriculum-desc">{{ cur.description|truncate(160) }}</span>{% endif %}
+            <span class="curriculum-meta">{{ cur.courses|length }} course{{ '' if cur.courses|length == 1 else 's' }}
+                · {{ row.done }} of {{ row.total }} lessons done
+                {% if row.next %}· next: {{ row.next[0].title }}{% endif %}</span>
+            {% if row.total %}<span class="curriculum-bar"><span style="width: {{ (100 * row.done / row.total)|round(0)|int }}%"></span></span>{% endif %}
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="curricula-empty">
+        <p>No curricula yet.{% if teacher %} Create one, or import a bundle or an OpenProject project
+            (see docs/CURRICULA.md).{% endif %}</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

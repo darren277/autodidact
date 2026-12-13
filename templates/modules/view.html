@@ -311,17 +311,14 @@
             </div>
 
             <!-- Prerequisites -->
-            {% if module.get_prerequisites() %}
+            {% if module.prerequisites %}
             <div class="content-card">
                 <h3>Prerequisites</h3>
                 <div class="prerequisites-list">
-                    {% for prereq_id in module.get_prerequisites() %}
-                        {% set prereq = prereq_modules.get(prereq_id) %}
-                        {% if prereq %}
+                    {% for prereq in module.prerequisites %}
                             <div class="prerequisite-item">
                                 <a href="{{ url_for('module', module_id=prereq.id) }}">{{ prereq.title }}</a>
                             </div>
-                        {% endif %}
                     {% endfor %}
                 </div>
             </div>

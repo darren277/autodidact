@@ -41,6 +41,7 @@ uv sync
 uv run python manage.py upgrade_db        # create/migrate the schema
 uv run python manage.py seed_data        # optional sample data
 uv run python manage.py import_decks     # optional sample quiz decks
+uv run python manage.py import_curriculum curricula/anthropology_intro.json  # optional sample curriculum
 make dev                                 # or: uv run python wsgi.py
 ```
 
@@ -55,6 +56,7 @@ set up Google sign-in: see the [Setup Guide](./docs/SETUP.md#signing-in).
 - **[Database Migration](./docs/DATABASE_MIGRATION_SUMMARY.md)** - Database schema and migration details
 - **[Encryption Guide](./docs/ENCRYPTION_README.md)** - Security and encryption implementation
 - **[Quizzes](./docs/QUIZZES.md)** - Quiz decks, deck file format and import
+- **[Curricula](./docs/CURRICULA.md)** - Curricula, syllabi, learning objectives (Bloom's levels) and prerequisite graphs
 
 ## 🏗️ Architecture
 

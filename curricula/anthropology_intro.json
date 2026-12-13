@@ -1,0 +1,195 @@
+{
+  "format": "autodidact.curriculum",
+  "version": 1,
+  "source": {
+    "name": "example",
+    "instance": ""
+  },
+  "curriculum": {
+    "key": "anthropology",
+    "title": "Anthropology",
+    "description": "Example curriculum.",
+    "courses": [
+      "anth-101"
+    ]
+  },
+  "courses": [
+    {
+      "key": "anth-101",
+      "title": "Introduction to Anthropology",
+      "code": "ANTH 101",
+      "credits": 3,
+      "estimated_hours": 45,
+      "description": "A first survey of anthropology: its methods, cultural anthropology, and human evolution.",
+      "rationale": "For self-directed learners who want a grounding in how anthropologists study people.",
+      "requirements": [
+        "None: no background needed"
+      ],
+      "modules": [
+        {
+          "key": "m1",
+          "title": "Module 1: Introduction to Anthropology",
+          "lessons": [
+            {
+              "key": "l1.1",
+              "title": "Lesson 1.1: What is Anthropology?",
+              "estimated_minutes": 60,
+              "objectives": [
+                {
+                  "key": "l1.1-a",
+                  "statement": "Define anthropology and its holistic, comparative approach",
+                  "blooms_level": "remember"
+                },
+                {
+                  "key": "l1.1-b",
+                  "statement": "Distinguish the four subfields of anthropology",
+                  "blooms_level": "understand"
+                }
+              ]
+            },
+            {
+              "key": "l1.2",
+              "title": "Lesson 1.2: History and Development of Anthropology",
+              "estimated_minutes": 60,
+              "objectives": [
+                {
+                  "key": "l1.2-a",
+                  "statement": "Summarize how anthropology moved from armchair theorizing to fieldwork",
+                  "blooms_level": "understand"
+                }
+              ],
+              "prerequisites": [
+                "l1.1"
+              ]
+            },
+            {
+              "key": "l1.3",
+              "title": "Lesson 1.3: Research Methods in Anthropology",
+              "estimated_minutes": 60,
+              "objectives": [
+                {
+                  "key": "l1.3-a",
+                  "statement": "Explain participant observation and its strengths and limits",
+                  "blooms_level": "understand"
+                },
+                {
+                  "key": "l1.3-b",
+                  "statement": "Design a small ethnographic observation of an everyday setting",
+                  "blooms_level": "create",
+                  "prerequisites": [
+                    "l1.3-a"
+                  ]
+                }
+              ],
+              "prerequisites": [
+                "l1.2"
+              ]
+            }
+          ]
+        },
+        {
+          "key": "m2",
+          "title": "Module 2: Cultural Anthropology - Understanding Societies and Cultures",
+          "lessons": [
+            {
+              "key": "l2.1",
+              "title": "Lesson 2.1: Culture and Society",
+              "estimated_minutes": 60,
+              "objectives": [
+                {
+                  "key": "l2.1-a",
+                  "statement": "Explain culture as learned, shared and symbolic",
+                  "blooms_level": "understand"
+                }
+              ]
+            },
+            {
+              "key": "l2.2",
+              "title": "Lesson 2.2: Kinship, Family, and Social Organization",
+              "estimated_minutes": 60,
+              "objectives": [
+                {
+                  "key": "l2.2-a",
+                  "statement": "Compare two kinship systems using kinship diagrams",
+                  "blooms_level": "analyze"
+                }
+              ],
+              "prerequisites": [
+                "l2.1"
+              ]
+            },
+            {
+              "key": "l2.3",
+              "title": "Lesson 2.3: Ritual, Religion, and Belief Systems",
+              "estimated_minutes": 60,
+              "objectives": [
+                {
+                  "key": "l2.3-a",
+                  "statement": "Apply a functionalist reading to a familiar ritual",
+                  "blooms_level": "apply"
+                }
+              ],
+              "prerequisites": [
+                "l2.2"
+              ]
+            }
+          ],
+          "prerequisites": [
+            "m1"
+          ]
+        },
+        {
+          "key": "m3",
+          "title": "Module 3: Biological Anthropology and Human Evolution",
+          "lessons": [
+            {
+              "key": "l3.1",
+              "title": "Lesson 3.1: Human Origins and Evolution",
+              "estimated_minutes": 60,
+              "objectives": [
+                {
+                  "key": "l3.1-a",
+                  "statement": "Outline the main hominin lineages and the evidence for them",
+                  "blooms_level": "understand"
+                }
+              ]
+            },
+            {
+              "key": "l3.2",
+              "title": "Lesson 3.2: Human Variation and Adaptation",
+              "estimated_minutes": 60,
+              "objectives": [
+                {
+                  "key": "l3.2-a",
+                  "statement": "Evaluate claims about human variation against clinal evidence",
+                  "blooms_level": "evaluate"
+                }
+              ],
+              "prerequisites": [
+                "l3.1"
+              ]
+            },
+            {
+              "key": "l3.3",
+              "title": "Lesson 3.3: Primatology and Human Behavior",
+              "estimated_minutes": 60,
+              "objectives": [
+                {
+                  "key": "l3.3-a",
+                  "statement": "Compare social behaviour in two primate species",
+                  "blooms_level": "analyze"
+                }
+              ],
+              "prerequisites": [
+                "l3.2"
+              ]
+            }
+          ],
+          "prerequisites": [
+            "m1"
+          ]
+        }
+      ]
+    }
+  ]
+}
