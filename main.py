@@ -82,6 +82,8 @@ from routes.quiz import bp as quiz_bp  # noqa: E402
 app.register_blueprint(quiz_bp)
 from routes.quiz_authoring import bp as quiz_authoring_bp  # noqa: E402
 app.register_blueprint(quiz_authoring_bp)
+from routes.curricula import bp as curricula_bp  # noqa: E402
+app.register_blueprint(curricula_bp)
 
 #app.register_blueprint(sse, url_prefix='/stream')
 
@@ -438,7 +440,16 @@ def view_course(course_id):
     if not course:
         flash('Course not found', 'error')
         return redirect(url_for('list_courses'))
-    return render_template('courses/view.html', course=course)
+    from lib.edu.layout import graph_view
+    from lib.edu.progress import ordered_lessons, progress_for
+    from models.user import User
+    progress = progress_for(User.find_by_sub(session['user']['sub']), [course])
+    graph = graph_view(list(ordered_lessons(course)), href=lambda l: url_for('view_lesson', lesson_id=l.id),
+                       state=progress.lesson_state, done=lambda l: l.id in progress.done_lessons)
+    curricula = [link.curriculum for link in course.curriculum_links if link.curriculum.published
+                 or link.curriculum.owner_id in (None, User.find_by_sub(session['user']['sub']).id)]
+    return render_template('courses/view.html', course=course, graph=graph, progress=progress,
+                           curricula=curricula)
 
 @app.route('/export_course/<int:course_id>.json')
 def export_course(course_id):
