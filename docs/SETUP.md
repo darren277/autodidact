@@ -164,9 +164,9 @@ The lesson tutor (the Learning Assistant panel on lesson pages) and the general 
 
 ## Current limitations
 
-- **OpenProject import** (`manage.py migrate <course>`) needs `pyopenproject`, which pins
-  `requests` 2.25 and PyYAML 5.3 and can't be installed alongside the current
-  dependencies. It needs a rewrite against OpenProject's REST API.
+- **OpenProject import** (`manage.py import_openproject`, see docs/CURRICULA.md) is an admin
+  command using server-wide `OPENPROJECT_URL` / `OPENPROJECT_API_KEY`; there's no per-user
+  connection or import page yet.
 - Text-to-speech and the Bloom's objectives generator use the server's `OPENAI_API_KEY`
   environment variable rather than the signed-in user's key.
 

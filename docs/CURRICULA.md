@@ -59,7 +59,7 @@ Synthesis → create. The database refuses any other value.
 - `manage.py seed_data` seeds a syllabus with leveled objectives and a lesson prerequisite chain.
 
 Still to come: an objective editor (the lesson edit form has no save handler yet), curriculum pages with a
-graph view and "learnable next", and the OpenProject importer (which will write bundles, see below).
+graph view and "learnable next".
 
 ## Bundles
 
@@ -100,6 +100,14 @@ other field is optional, and a field an item leaves out is left alone on import:
 | module | `title` (≤100), `description`, `overview`, `resources`, `assessment`, `learning_outcomes` (list), `published` |
 | lesson | `title` (≤100), `content` (Markdown), `overview`, `examples`, `exercises`, `difficulty`, `tags` (list), `estimated_minutes`, `start_date`, `end_date` (ISO dates), `published` |
 | objective | `statement`, `blooms_level` (revised or original name), `code`, `acceptance_criteria`, `estimated_minutes` |
+| exam (in a module's `exams` list) | `title` (≤200), `description` |
+
+**Exams.** A module can list `exams`, and each becomes a **draft quiz deck** on that module. A draft is
+visible only to its owner, so exams are imported only when an owner is given (`--owner EMAIL`). Without
+one they're skipped with a warning. The draft starts empty. In the quiz editor, "Generate more questions
+from the whole module" writes questions from every lesson in the module and its objectives, with the
+exam's description leading. Re-imports update a draft's name and description. Once the quiz is published
+it belongs to the teacher, and the bundle no longer changes it. Exams aren't exported.
 
 **Keys and prerequisites.** Each item has a `key`, unique among items of its type within the bundle. If
 `key` is missing, it's made from the title (a course "Intro to X" gets `intro-to-x`, and its modules get
@@ -114,6 +122,7 @@ that.
 uv run python manage.py import_curriculum bundle.json --dry-run     # what would change
 uv run python manage.py import_curriculum bundle.json               # do it
 uv run python manage.py import_curriculum bundle.json --overwrite   # bundle wins over edits made here
+uv run python manage.py import_curriculum bundle.json --owner you@example.com   # owner of the curriculum and exam drafts
 ```
 
 - **Validation first.** The whole bundle is checked before anything is written, and every error names its
@@ -155,3 +164,49 @@ again updates that copy.
   ids were skipped. Both columns were then dropped.
 - `course.prerequisites` held free text, not ids, so it was renamed to `course.requirements`.
 - The downgrade rebuilds the JSON columns from the rows: objective statements only, and edge ids.
+
+## OpenProject
+
+`manage.py import_openproject` reads a project from OpenProject (API v3) and imports it as a bundle. It
+uses the same importer, so everything above applies: it's idempotent, edits made here win, and dry runs
+work. Code: `lib/apis/openproject.py` (client) and `lib/edu/op_import.py` (mapping).
+
+```bash
+export OPENPROJECT_URL=https://op.example.com OPENPROJECT_API_KEY=...   # My account → Access tokens → API
+uv run python manage.py import_openproject learning --dry-run --save-bundle learning.json   # look first
+uv run python manage.py import_openproject learning --owner you@example.com
+```
+
+| OpenProject | autodidact |
+|---|---|
+| a project whose subprojects contain Modules/Lessons | a curriculum, with one course per such subproject (`--no-subprojects` imports only the project itself) |
+| a project | a course (syllabus); its description becomes the course description |
+| work package of type **Module** | module |
+| **Lesson**, child of a Module | lesson. Description → Markdown content, estimated time → minutes, start/finish → dates. Lessons not under a Module go into an "Other lessons" module. |
+| **Learning objective**, child of a Lesson | objective. Subject → statement. |
+| **Exam**, child of a Module | draft quiz on the module (needs `--owner`) |
+| relations precedes / follows / requires / blocks | prerequisites, between items of the same kind (a relation from a lesson to a module is skipped, with a warning) |
+
+**Type names** are matched case-insensitively. "Objective" or "LO" also count as Learning objective, and
+"Quiz" or "Test" as Exam. Work packages of other types are ignored, and the import reports how many.
+
+**Order.** API v3 doesn't expose the order of children, so siblings are sorted by the first number in
+their subject ("Lesson 1.2: …", "Module 3"), then start date, then id.
+
+**Custom fields** are found by name, so you can add them to any OpenProject:
+
+| On | Field name (any of) | Becomes |
+|---|---|---|
+| Learning objective | "Bloom's level", "Blooms level", "Bloom's category", "Blooms Category" | `blooms_level` (revised or original names; anything else is left empty, with a warning) |
+| Learning objective | "Objective code", "LO code", "Code" | `code` |
+| Learning objective | "Acceptance criteria" (otherwise the description is used) | `acceptance_criteria` |
+| project | "Course code", "Syllabus code", "Code" | course `code` |
+| project | "Credits" · "Term", "Semester" · "Study hours", "Hours", "Estimated hours" · "Rationale", "Business case", "Audience" | `credits` · `term` · `estimated_hours` · `rationale` |
+
+Keys are `project-<id>` and `wp-<id>`, and the source is `openproject` plus the base URL, so the same
+project from two OpenProject servers makes two separate copies. Prerequisites between syllabi (projects)
+aren't read from OpenProject, because relations only link work packages.
+
+The OpenProject settings are server-wide environment variables for now, and the importer is an admin
+command. A per-user connection, with an import page, is planned (see
+[Integrations](./features/INTEGRATIONS.md)).
