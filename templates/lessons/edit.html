@@ -43,33 +43,19 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="learning_objectives" class="required">Learning Objectives</label>
-                        <div class="learning-objectives-container">
-                            <div id="learning-objectives-list">
-                                {% if lesson.get_learning_objectives() %}
-                                {% for objective in lesson.get_learning_objectives() %}
-                                        <div class="objective-item">
-                                            <input type="text" name="learning_objectives[]" value="{{ objective }}"
-                                                   class="form-control" placeholder="Learning objective">
-                                            <button type="button" class="remove-objective" title="Remove objective">✕</button>
-                                        </div>
-                                    {% endfor %}
-                                {% else %}
-                                    <div class="objective-item">
-                                        <input type="text" name="learning_objectives[]" class="form-control"
-                                               placeholder="Learning objective">
-                                        <button type="button" class="remove-objective" title="Remove objective">✕</button>
-                                    </div>
-                                {% endif %}
-                            </div>
-                            <button type="button" id="add-objective" class="btn-outline-small">
-                                <i class="icon-plus-small"></i> Add Objective
-                            </button>
-<!--                            button to auto generate learning objective -->
-                            <button type="button" id="auto-generate-objective" class="btn-outline-small">
-                                <i class="icon-plus-small"></i> Auto Generate Objective
-                            </button>
-                        </div>
+                        <label>Learning Objectives</label>
+                        {% if lesson.objectives %}
+                        <ul class="objectives-readonly">
+                            {% for objective in lesson.objectives %}
+                            <li>{{ objective.statement }}{% if objective.blooms_level %} <em>({{ objective.blooms_level }})</em>{% endif %}</li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}
+                        <p class="form-help">No objectives yet.</p>
+                        {% endif %}
+                        <a href="{{ url_for('curricula.objectives', lesson_id=lesson.id) }}" class="btn-outline-small">
+                            Edit objectives (Bloom's levels, prerequisites, suggestions)
+                        </a>
                     </div>
                 </div>
 
@@ -449,7 +435,7 @@
     let selectedLevel = null;
 
     // Open modal
-    autoGenerateBtn.addEventListener('click', () => {
+    if (autoGenerateBtn) autoGenerateBtn.addEventListener('click', () => {  // replaced by the objective editor
         bloomModal.classList.add('active');
         selectedLevel = null;
         generateBtn.disabled = true;

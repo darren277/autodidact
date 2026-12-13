@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% from "curricula/_graph.html" import prerequisite_graph %}
 
 {% block title %}{{ course.title }} | Educational Platform{% endblock %}
 
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/view.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/curricula.css') }}">
 {% endblock %}
 
 {% block breadcrumb %}
@@ -94,6 +96,13 @@
             </div>
         {% endif %}
     </div>
+
+    {% if curricula %}
+    <p class="course-curricula">Part of:
+        {% for cur in curricula %}<a href="{{ url_for('curricula.view', curriculum_id=cur.id) }}">{{ cur.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
+
+    {{ prerequisite_graph(graph, "Lessons in this course and their prerequisites.") }}
 
     <div class="modules-section">
         <div class="section-header">

@@ -49,6 +49,9 @@
                             <a href="{{ url_for('preview_lesson', lesson_id=lesson.id) }}" class="btn btn-outline">
                                 <i class="icon-eye"></i> Preview
                             </a>
+                            <a href="{{ url_for('curricula.objectives', lesson_id=lesson.id) }}" class="btn btn-outline">
+                                Objectives
+                            </a>
                             <button type="button" class="btn btn-outline" id="duplicate-lesson">
                                 <i class="icon-copy"></i> Duplicate
                             </button>
