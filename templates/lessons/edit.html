@@ -409,7 +409,7 @@
                         <select id="prerequisites" name="prerequisites[]" multiple class="form-control select-multiple">
                             {% for other_lesson in other_lessons %}
                                 <option value="{{ other_lesson.id }}"
-                                        {% if other_lesson.id in lesson.prerequisites %}selected{% endif %}>
+                                        {% if other_lesson in lesson.prerequisites %}selected{% endif %}>
                                     {{ other_lesson.title }}
                                 </option>
                             {% endfor %}
@@ -422,7 +422,7 @@
                         <select id="related_lessons" name="related_lessons[]" multiple class="form-control select-multiple">
                             {% for other_lesson in other_lessons %}
                                 <option value="{{ other_lesson.id }}"
-                                        {% if other_lesson.id in lesson.related_lessons %}selected{% endif %}>
+                                        {% if other_lesson.id in lesson.get_related_lessons() %}selected{% endif %}>
                                     {{ other_lesson.title }}
                                 </option>
                             {% endfor %}

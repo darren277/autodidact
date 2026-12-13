@@ -355,7 +355,7 @@
                         <select id="prerequisites" name="prerequisites[]" multiple class="form-control select-multiple">
                             {% for other_module in other_modules %}
                                 <option value="{{ other_module.id }}"
-                                        {% if other_module.id in module.prerequisites %}selected{% endif %}>
+                                        {% if other_module in module.prerequisites %}selected{% endif %}>
                                     {{ other_module.title }}
                                 </option>
                             {% endfor %}
@@ -368,7 +368,7 @@
                         <select id="related_modules" name="related_modules[]" multiple class="form-control select-multiple">
                             {% for other_module in other_modules %}
                                 <option value="{{ other_module.id }}"
-                                        {% if other_module.id in module.related_modules %}selected{% endif %}>
+                                        {% if other_module.id in module.get_related_modules() %}selected{% endif %}>
                                     {{ other_module.title }}
                                 </option>
                             {% endfor %}

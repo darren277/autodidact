@@ -198,6 +198,17 @@
     margin-bottom: 0;
 }
 
+.learning-objectives .blooms-level {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 8px;
+    border: 1px solid var(--primary-color);
+    border-radius: 10px;
+    font-size: 12px;
+    color: var(--primary-color);
+    vertical-align: middle;
+}
+
 .lesson-content, .lesson-examples, .lesson-exercises {
     line-height: 1.6;
 }

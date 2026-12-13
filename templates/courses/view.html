@@ -63,12 +63,28 @@
             </div>
         {% endif %}
 
-        {% if course.get_prerequisites() %}
+        {% if course.code or course.credits or course.term or course.estimated_hours %}
+            <div class="content-section">
+                <h3>Syllabus</h3>
+                <ul class="syllabus-facts">
+                    {% if course.code %}<li><strong>Code:</strong> {{ course.code }}</li>{% endif %}
+                    {% if course.credits is not none %}<li><strong>Credits:</strong> {{ '%g'|format(course.credits) }}</li>{% endif %}
+                    {% if course.term %}<li><strong>Term:</strong> {{ course.term }}</li>{% endif %}
+                    {% if course.estimated_hours is not none %}<li><strong>Study hours:</strong> {{ course.estimated_hours }}</li>{% endif %}
+                </ul>
+                {% if course.rationale %}<p>{{ course.rationale }}</p>{% endif %}
+            </div>
+        {% endif %}
+
+        {% if course.prerequisites or course.get_requirements() %}
             <div class="content-section">
                 <h3>Prerequisites</h3>
                 <ul class="prerequisites-list">
-                    {% for prereq in course.get_prerequisites() %}
-                        <li>{{ prereq }}</li>
+                    {% for prereq in course.prerequisites %}
+                        <li><a href="{{ url_for('view_course', course_id=prereq.id) }}">{{ prereq.title }}</a></li>
+                    {% endfor %}
+                    {% for req in course.get_requirements() %}
+                        <li>{{ req }}</li>
                     {% endfor %}
                 </ul>
             </div>

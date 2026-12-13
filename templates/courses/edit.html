@@ -69,6 +69,50 @@
 
                 <div class="content-card">
                     <div class="form-section-header">
+                        <h2>Syllabus</h2>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="code">Course Code</label>
+                            <input type="text" id="code" name="code" value="{{ course.code or '' }}" maxlength="50"
+                                   class="form-control" placeholder="e.g. ANTH 101">
+                        </div>
+                        <div class="form-group">
+                            <label for="credits">Credits</label>
+                            <input type="number" id="credits" name="credits" value="{{ '%g'|format(course.credits) if course.credits is not none else '' }}"
+                                   min="0" step="0.5" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label for="term">Term</label>
+                            <input type="text" id="term" name="term" value="{{ course.term or '' }}" maxlength="50"
+                                   class="form-control" placeholder="e.g. Winter 2027">
+                        </div>
+                        <div class="form-group">
+                            <label for="estimated_hours">Study Hours</label>
+                            <input type="number" id="estimated_hours" name="estimated_hours" min="0" step="1"
+                                   value="{{ course.estimated_hours if course.estimated_hours is not none else '' }}" class="form-control">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="rationale">Who it's for and why</label>
+                        <textarea id="rationale" name="rationale" class="form-control" rows="3"
+                                  placeholder="The audience, and what taking this course should let them do">{{ course.rationale or '' }}</textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="prerequisite_courses">Prerequisite Courses</label>
+                        <select id="prerequisite_courses" name="prerequisite_courses[]" multiple class="form-control select-multiple">
+                            {% for other in other_courses %}
+                                <option value="{{ other.id }}" {% if other in course.prerequisites %}selected{% endif %}>
+                                    {% if other.code %}{{ other.code }} · {% endif %}{{ other.title }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-help">Courses to complete before this one</div>
+                    </div>
+                </div>
+
+                <div class="content-card">
+                    <div class="form-section-header">
                         <h2>Course Content</h2>
                         <div class="editor-controls">
                             <button type="button" class="btn-outline-small" id="toggle-preview">Preview</button>
@@ -81,7 +125,7 @@
                     <div class="editor-container">
                         <div id="editor-tabs" class="editor-tabs">
                             <button type="button" class="tab-btn active" data-tab="overview">Overview</button>
-                            <button type="button" class="tab-btn" data-tab="prerequisites">Prerequisites</button>
+                            <button type="button" class="tab-btn" data-tab="prerequisites">Entry Requirements</button>
                         </div>
 
                         <div id="tab-overview" class="tab-content active">
@@ -92,24 +136,24 @@
                         <div id="tab-prerequisites" class="tab-content">
                             <div class="prerequisites-container">
                                 <div id="prerequisites-list">
-                                    {% if course.prerequisites %}
-                                        {% for prereq in course.get_prerequisites() %}
+                                    {% if course.get_requirements() %}
+                                        {% for prereq in course.get_requirements() %}
                                             <div class="prerequisite-item">
-                                                <input type="text" name="prerequisites[]" value="{{ prereq }}"
-                                                       class="form-control" placeholder="Prerequisite">
+                                                <input type="text" name="requirements[]" value="{{ prereq }}"
+                                                       class="form-control" placeholder="Entry requirement (e.g. basic algebra)">
                                                 <button type="button" class="remove-prerequisite" title="Remove prerequisite">✕</button>
                                             </div>
                                         {% endfor %}
                                     {% else %}
                                         <div class="prerequisite-item">
-                                            <input type="text" name="prerequisites[]" class="form-control"
-                                                   placeholder="Prerequisite">
+                                            <input type="text" name="requirements[]" class="form-control"
+                                                   placeholder="Entry requirement (e.g. basic algebra)">
                                             <button type="button" class="remove-prerequisite" title="Remove prerequisite">✕</button>
                                         </div>
                                     {% endif %}
                                 </div>
                                 <button type="button" id="add-prerequisite" class="btn-outline-small">
-                                    <i class="icon-plus-small"></i> Add Prerequisite
+                                    <i class="icon-plus-small"></i> Add Requirement
                                 </button>
                             </div>
                         </div>
@@ -169,7 +213,7 @@
             const prerequisiteItem = document.createElement('div');
             prerequisiteItem.classList.add('prerequisite-item');
             prerequisiteItem.innerHTML = `
-                <input type="text" name="prerequisites[]" class="form-control" placeholder="Prerequisite">
+                <input type="text" name="requirements[]" class="form-control" placeholder="Entry requirement (e.g. basic algebra)">
                 <button type="button" class="remove-prerequisite" title="Remove prerequisite">✕</button>
             `;
             prerequisitesList.appendChild(prerequisiteItem);

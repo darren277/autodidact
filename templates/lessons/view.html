@@ -122,12 +122,13 @@
 
             <div class="lesson-content-wrapper">
                 <div class="tab-content active" id="tab-content">
-                    {% if lesson.get_learning_objectives() %}
+                    {% if lesson.objectives %}
                         <div class="learning-objectives">
                             <h2>Learning Objectives</h2>
                             <ul>
-                                {% for objective in lesson.get_learning_objectives() %}
-                                    <li>{{ objective }}</li>
+                                {% for objective in lesson.objectives %}
+                                    <li>{{ objective.statement }}{% if objective.blooms_level %}
+                                        <span class="blooms-level blooms-{{ objective.blooms_level }}">{{ objective.blooms_level|capitalize }}</span>{% endif %}</li>
                                 {% endfor %}
                             </ul>
                         </div>
