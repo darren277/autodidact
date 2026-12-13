@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% block title %}Objectives: {{ lesson.title }} | Educational Platform{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/curricula.css') }}">
+{% endblock %}
+
+{% block breadcrumb %}
+    <span><a href="{{ url_for('dashboard') }}">Dashboard</a></span>
+    {% if lesson.module %}<span><a href="{{ url_for('module', module_id=lesson.module.id) }}">{{ lesson.module.title }}</a></span>{% endif %}
+    <span><a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a></span>
+    <span>Objectives</span>
+{% endblock %}
+
+{% block page_title %}Learning objectives{% endblock %}
+
+{% macro objective_fields(obj, prefix) %}
+    <label>Statement
+        <textarea name="statement" rows="2" class="form-control" required
+                  placeholder="One observable outcome, starting with an action verb">{{ obj.statement if obj else '' }}</textarea></label>
+    <div class="objective-row">
+        <label>Bloom's level
+            <select name="blooms_level" class="form-control">
+                <option value="">(not set)</option>
+                {% for level in levels %}
+                <option value="{{ level }}" {% if obj and obj.blooms_level == level %}selected{% endif %}>{{ level|capitalize }}</option>
+                {% endfor %}
+            </select></label>
+        <label>Code <input type="text" name="code" maxlength="50" value="{{ obj.code or '' if obj else '' }}" class="form-control"></label>
+        <label>Minutes <input type="number" name="estimated_minutes" min="0" value="{{ obj.estimated_minutes if obj and obj.estimated_minutes is not none else '' }}" class="form-control"></label>
+    </div>
+    <label>Acceptance criteria <span class="curricula-meta">(how you'll know it's met)</span>
+        <textarea name="acceptance_criteria" rows="2" class="form-control">{{ obj.acceptance_criteria or '' if obj else '' }}</textarea></label>
+    {% set others = candidates|rejectattr('id', 'equalto', obj.id if obj else None)|list %}
+    {% if others %}
+    <input type="hidden" name="prerequisites_present" value="1">
+    <label>Requires <span class="curricula-meta">(objectives from this course to meet first)</span>
+        <select name="prerequisites[]" multiple class="form-control objective-prereqs" size="{{ [others|length, 5]|min }}">
+            {% for o in others %}
+            <option value="{{ o.id }}" {% if obj and o in obj.prerequisites %}selected{% endif %}>{{ o.lesson.title|truncate(30) }} — {{ o.statement|truncate(70) }}</option>
+            {% endfor %}
+        </select></label>
+    {% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="curricula-page objectives-page">
+    <p class="curricula-intro">Each objective names one thing a learner can do after this lesson. Its Bloom's level
+        says how demanding it is, from <em>remember</em> up to <em>create</em>.</p>
+
+    {% for obj in objectives %}
+    <div class="objective-card" id="objective-{{ obj.id }}">
+        <div class="objective-card-head">
+            <span class="objective-number">{{ loop.index }}</span>
+            {% if obj.blooms_level %}<span class="blooms-level">{{ obj.blooms_level|capitalize }}</span>{% endif %}
+            <form method="post" action="{{ url_for('curricula.move_objective', objective_id=obj.id) }}" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" name="direction" value="up" class="btn-icon" title="Move up" {% if loop.first %}disabled{% endif %}>↑</button>
+                <button type="submit" name="direction" value="down" class="btn-icon" title="Move down" {% if loop.last %}disabled{% endif %}>↓</button>
+            </form>
+            <form method="post" action="{{ url_for('curricula.delete_objective', objective_id=obj.id) }}" class="inline-form"
+                  onsubmit="return confirm('Delete this objective?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn-icon danger" title="Delete">✕</button>
+            </form>
+        </div>
+        <form method="post" action="{{ url_for('curricula.save_objective', objective_id=obj.id) }}" class="objective-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {{ objective_fields(obj) }}
+            <button type="submit" class="btn btn-outline">Save</button>
+        </form>
+    </div>
+    {% else %}
+    <p class="curricula-empty">No objectives for this lesson yet.</p>
+    {% endfor %}
+
+    <h2>Add an objective</h2>
+    <form method="post" action="{{ url_for('curricula.add_objective', lesson_id=lesson.id) }}" class="objective-card objective-form" id="add">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {{ objective_fields(None) }}
+        <button type="submit" class="btn btn-primary">Add objective</button>
+    </form>
+
+    <h2>Suggestions</h2>
+    <form method="post" action="{{ url_for('curricula.suggest', lesson_id=lesson.id) }}" class="objective-card suggest-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <p class="curricula-meta">Drafts written from this lesson's content with your OpenAI key. Check each one before adding it.</p>
+        <div class="objective-row">
+            <label>Bloom's level
+                <select name="blooms_level" class="form-control" required>
+                    <option value="">Choose…</option>
+                    {% for level in levels %}
+                    <option value="{{ level }}" {% if suggest_level == level %}selected{% endif %}>{{ level|capitalize }} ({{ verbs[level][:3]|join(', ') }}…)</option>
+                    {% endfor %}
+                </select></label>
+            <label>How many <input type="number" name="count" min="1" max="6" value="3" class="form-control"></label>
+        </div>
+        <button type="submit" class="btn btn-outline">Suggest objectives</button>
+    </form>
+    {% if suggestions %}
+    <ul class="suggestions">
+        {% for s in suggestions %}
+        <li>
+            <form method="post" action="{{ url_for('curricula.add_objective', lesson_id=lesson.id) }}" class="inline-form suggestion">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="statement" value="{{ s }}">
+                <input type="hidden" name="blooms_level" value="{{ suggest_level }}">
+                <span>{{ s }}</span>
+                <button type="submit" class="btn btn-outline">Add</button>
+            </form>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>
+{% endblock %}

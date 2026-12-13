@@ -1,0 +1,30 @@
+{# A prerequisite graph from lib/edu/layout.graph_view: boxes left to right, foundations first. #}
+{% macro prerequisite_graph(graph, caption) %}
+{% if graph %}
+<figure class="prereq-graph">
+    <div class="prereq-graph-scroll">
+        <svg viewBox="0 0 {{ graph.width|int }} {{ graph.height|int }}" width="{{ graph.width|int }}" height="{{ graph.height|int }}"
+             role="img" aria-label="{{ caption }}">
+            <defs>
+                <marker id="prereq-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                    <path d="M0,0 L10,5 L0,10 z" class="prereq-arrowhead"></path>
+                </marker>
+            </defs>
+            {% for edge in graph.edges %}
+            <path d="{{ edge.path }}" class="prereq-edge {{ edge.state }}" marker-end="url(#prereq-arrow)"></path>
+            {% endfor %}
+            {% for node in graph.nodes %}
+            <a href="{{ node.href }}" class="prereq-node {{ node.state }}">
+                <title>{{ node.title }}{% if node.state == 'done' %} (done){% elif node.state == 'open' %} (ready){% elif node.state == 'locked' %} (prerequisites not met yet){% endif %}</title>
+                <rect x="{{ node.x }}" y="{{ node.y }}" width="{{ graph.node_w }}" height="{{ graph.node_h }}" rx="8"></rect>
+                <text x="{{ node.x + 12 }}" y="{{ node.y + graph.node_h / 2 + 5 }}">{% if node.state == 'done' %}✓ {% endif %}{{ node.label }}</text>
+            </a>
+            {% endfor %}
+        </svg>
+    </div>
+    <figcaption>{{ caption }} Arrows point from a prerequisite to what builds on it.
+        <span class="prereq-legend"><span class="swatch done"></span>done <span class="swatch open"></span>ready <span class="swatch locked"></span>waiting on prerequisites</span>
+    </figcaption>
+</figure>
+{% endif %}
+{% endmacro %}

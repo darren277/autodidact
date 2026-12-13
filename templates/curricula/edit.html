@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}{{ 'Edit ' + curriculum.title if curriculum.id else 'New curriculum' }} | Curricula | Educational Platform{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/curricula.css') }}">
+{% endblock %}
+
+{% block breadcrumb %}
+    <span><a href="{{ url_for('dashboard') }}">Dashboard</a></span>
+    <span><a href="{{ url_for('curricula.index') }}">Curricula</a></span>
+    <span>{{ 'Edit' if curriculum.id else 'New' }}</span>
+{% endblock %}
+
+{% block page_title %}{{ 'Edit curriculum' if curriculum.id else 'New curriculum' }}{% endblock %}
+
+{% block content %}
+<div class="curricula-page">
+    <form method="post" class="curriculum-form"
+          action="{{ url_for('curricula.edit', curriculum_id=curriculum.id) if curriculum.id else url_for('curricula.create') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Title <input type="text" name="title" value="{{ curriculum.title or '' }}" maxlength="200" required class="form-control"></label>
+        <label>Description <textarea name="description" rows="3" class="form-control">{{ curriculum.description or '' }}</textarea></label>
+        <label class="inline"><input type="checkbox" name="published" {% if curriculum.published %}checked{% endif %}>
+            Published (everyone can see it; otherwise only you)</label>
+
+        <h2>Courses</h2>
+        <p class="curricula-meta">Tick the courses in this curriculum and number them in the order to take them.
+            Prerequisites between courses are set on each course's own form.</p>
+        <table class="curriculum-course-picker">
+            <thead><tr><th>In it</th><th>Order</th><th>Course</th><th>Requires</th></tr></thead>
+            <tbody>
+            {% for course in courses %}
+            <tr>
+                <td><input type="checkbox" name="courses[]" value="{{ course.id }}" aria-label="Include {{ course.title }}"
+                           {% if course.id in position %}checked{% endif %}></td>
+                <td><input type="number" name="position_{{ course.id }}" value="{{ position.get(course.id, '') }}" min="1"
+                           class="position-input" aria-label="Position of {{ course.title }}"></td>
+                <td>{% if course.code %}{{ course.code }} · {% endif %}{{ course.title }}</td>
+                <td class="curricula-meta">{{ course.prerequisites|map(attribute='title')|join(', ') }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4">No courses yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{{ 'Save' if curriculum.id else 'Create' }}</button>
+            <a href="{{ url_for('curricula.view', curriculum_id=curriculum.id) if curriculum.id else url_for('curricula.index') }}" class="btn btn-outline">Cancel</a>
+        </div>
+    </form>
+    {% if curriculum.id %}
+    <form method="post" action="{{ url_for('curricula.delete', curriculum_id=curriculum.id) }}" class="danger-zone"
+          onsubmit="return confirm('Delete this curriculum? Its courses are kept.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-outline btn-danger">Delete curriculum</button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}

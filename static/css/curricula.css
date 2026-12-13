@@ -1,0 +1,91 @@
+/* Curricula, prerequisite graphs and the objective editor. */
+.curricula-page { max-width: 980px; }
+.curricula-page h2 { margin: 26px 0 12px; color: var(--primary-color); }
+.curricula-intro, .curricula-meta { color: #666; }
+.curricula-meta { font-size: 13px; }
+.curricula-page .btn { display: inline-block; padding: 7px 14px; border-radius: 6px; text-decoration: none;
+    border: 1px solid var(--primary-color); cursor: pointer; font-size: 14px; }
+.curricula-page .btn-primary { background: var(--accent-color); border-color: var(--accent-color); color: #fff; }
+.curricula-page .btn-primary:hover { background: var(--primary-color); }
+.curricula-page .btn-outline { background: #fff; color: var(--primary-color); }
+.curricula-page .btn-danger { border-color: #c0392b; color: #c0392b; }
+.badge-draft { display: inline-block; padding: 2px 8px; border-radius: 10px; background: #fff4e0;
+    color: #9a5b00; font-size: 12px; font-weight: normal; }
+
+/* list */
+.curricula-list { display: grid; gap: 12px; }
+.curriculum-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--border-color);
+    border-radius: 8px; background: #fff; color: inherit; text-decoration: none; }
+.curriculum-card:hover { border-color: var(--accent-color); }
+.curriculum-title { font-size: 17px; font-weight: 600; color: var(--primary-color); }
+.curriculum-desc, .curriculum-meta { color: #666; font-size: 14px; }
+.curriculum-bar { display: block; height: 6px; background: #eef1f4; border-radius: 3px; overflow: hidden; margin-top: 6px; }
+.curriculum-bar > span { display: block; height: 100%; background: var(--success-color); }
+
+/* one curriculum */
+.curriculum-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.learn-next { background: #f5f8fb; border-left: 4px solid var(--accent-color); padding: 4px 18px 12px; border-radius: 0 6px 6px 0; }
+.learn-next-list { margin: 0; padding-left: 20px; }
+.learn-next-list li { margin: 6px 0; }
+.learn-next-where { display: block; color: #777; font-size: 13px; }
+.curriculum-courses { list-style: none; padding: 0; display: grid; gap: 10px; }
+.curriculum-course { padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: #fff; }
+.curriculum-course.locked { background: #fafafa; }
+.curriculum-course-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.curriculum-course-title { font-weight: 600; color: var(--primary-color); text-decoration: none; }
+.state-chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+.state-chip.done { background: #e7f7ed; color: #1d7a43; }
+.state-chip.open { background: #e6f0fa; color: #2b5f91; }
+.state-chip.locked { background: #f0f0f0; color: #666; }
+
+/* graph */
+.prereq-graph { margin: 22px 0; }
+.prereq-graph-scroll { overflow-x: auto; border: 1px solid var(--border-color); border-radius: 8px; background: #fff; padding: 6px; }
+.prereq-graph figcaption { color: #666; font-size: 13px; margin-top: 6px; }
+.prereq-node rect { fill: #fff; stroke: #9fb3c8; stroke-width: 1.5; }
+.prereq-node text { font-size: 13px; fill: var(--text-color); font-family: inherit; }
+.prereq-node:hover rect, .prereq-node:focus rect { stroke: var(--primary-color); stroke-width: 2.5; }
+.prereq-node.done rect { fill: #e7f7ed; stroke: #3fa66a; }
+.prereq-node.open rect { fill: #e6f0fa; stroke: var(--accent-color); stroke-width: 2; }
+.prereq-node.locked rect { fill: #f4f4f4; stroke: #c4c4c4; stroke-dasharray: 4 3; }
+.prereq-node.locked text { fill: #777; }
+.prereq-edge { fill: none; stroke: #b6c3d1; stroke-width: 1.6; }
+.prereq-edge.met { stroke: #3fa66a; }
+.prereq-arrowhead { fill: #8fa2b6; }
+.prereq-legend { margin-left: 10px; white-space: nowrap; }
+.prereq-legend .swatch { display: inline-block; width: 12px; height: 10px; border-radius: 3px; margin: 0 3px 0 8px;
+    vertical-align: middle; border: 1.5px solid #9fb3c8; }
+.prereq-legend .swatch.done { background: #e7f7ed; border-color: #3fa66a; }
+.prereq-legend .swatch.open { background: #e6f0fa; border-color: var(--accent-color); }
+.prereq-legend .swatch.locked { background: #f4f4f4; border: 1.5px dashed #c4c4c4; }
+
+/* edit forms */
+.curriculum-form label, .objective-form label, .suggest-form label { display: block; margin: 10px 0; font-weight: 600; }
+.curriculum-form label.inline { font-weight: normal; }
+.curriculum-form .form-control, .objective-form .form-control, .suggest-form .form-control { display: block; width: 100%;
+    margin-top: 4px; padding: 7px 9px; border: 1px solid var(--border-color); border-radius: 6px; font: inherit; font-weight: normal; }
+.curriculum-course-picker { border-collapse: collapse; width: 100%; }
+.curriculum-course-picker th, .curriculum-course-picker td { padding: 6px 8px; border-bottom: 1px solid #eee; text-align: left; }
+.position-input { width: 70px; }
+.form-actions { margin-top: 16px; display: flex; gap: 8px; }
+.danger-zone { margin-top: 30px; }
+
+/* objectives */
+.objective-card { border: 1px solid var(--border-color); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; background: #fff; }
+.objective-card-head { display: flex; gap: 8px; align-items: center; }
+.objective-number { font-weight: 700; color: var(--primary-color); }
+.objective-card-head .inline-form:first-of-type { margin-left: auto; }
+.objective-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+.blooms-level { display: inline-block; padding: 1px 8px; border: 1px solid var(--primary-color); border-radius: 10px;
+    font-size: 12px; color: var(--primary-color); }
+.inline-form { display: inline-flex; gap: 4px; align-items: center; margin: 0; }
+.btn-icon { border: 1px solid var(--border-color); background: #fff; border-radius: 5px; padding: 2px 8px; cursor: pointer; }
+.btn-icon:disabled { opacity: .35; cursor: default; }
+.btn-icon.danger { color: #c0392b; }
+.suggestions { list-style: none; padding: 0; }
+.suggestions li { padding: 8px 12px; border: 1px dashed #9fb3c8; border-radius: 6px; margin-bottom: 8px; }
+.suggestion { width: 100%; justify-content: space-between; gap: 12px; }
+.objectives-readonly { margin: 4px 0 8px; padding-left: 20px; }
+.curricula-page .form-control, .curricula-page .position-input { box-sizing: border-box; max-width: 100%; }
+.objective-row > label { min-width: 0; }
+.position-input { padding: 4px 6px; border: 1px solid var(--border-color); border-radius: 5px; }

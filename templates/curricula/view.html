@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "curricula/_graph.html" import prerequisite_graph %}
+
+{% block title %}{{ curriculum.title }} | Curricula | Educational Platform{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/curricula.css') }}">
+{% endblock %}
+
+{% block breadcrumb %}
+    <span><a href="{{ url_for('dashboard') }}">Dashboard</a></span>
+    <span><a href="{{ url_for('curricula.index') }}">Curricula</a></span>
+    <span>{{ curriculum.title }}</span>
+{% endblock %}
+
+{% block page_title %}{{ curriculum.title }}{% endblock %}
+
+{% block content %}
+<div class="curricula-page">
+    <div class="curriculum-actions">
+        {% if not curriculum.published %}<span class="badge-draft">Draft: only you can see it</span>{% endif %}
+        {% if can_edit %}
+        <a href="{{ url_for('curricula.edit', curriculum_id=curriculum.id) }}" class="btn btn-outline">Edit curriculum</a>
+        {% endif %}
+        <a href="{{ url_for('curricula.export', curriculum_id=curriculum.id) }}" class="btn btn-outline"
+           title="Download as a curriculum bundle (JSON) to share or re-import">Download as bundle</a>
+    </div>
+    {% if curriculum.description %}<p class="curriculum-description">{{ curriculum.description }}</p>{% endif %}
+
+    <section class="learn-next">
+        <h2>Learn next</h2>
+        {% if progress.learnable %}
+        <ol class="learn-next-list">
+            {% for lesson in progress.learnable[:6] %}
+            <li><a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a>
+                <span class="learn-next-where">{{ lesson.module.course.title }} › {{ lesson.module.title }}</span></li>
+            {% endfor %}
+        </ol>
+        {% if progress.learnable|length > 6 %}<p class="curricula-meta">and {{ progress.learnable|length - 6 }} more ready to start.</p>{% endif %}
+        {% elif courses and progress.done_courses|length >= courses|length %}
+        <p>You've finished every lesson in this curriculum.</p>
+        {% elif courses %}
+        <p>Nothing is ready yet: everything left is waiting on a prerequisite outside this curriculum.</p>
+        {% else %}
+        <p>This curriculum has no courses yet.</p>
+        {% endif %}
+    </section>
+
+    {{ prerequisite_graph(graph, "Courses in this curriculum and their prerequisites.") }}
+
+    <h2>Courses</h2>
+    <ol class="curriculum-courses">
+        {% for course in courses %}
+        {% set counts = progress.course_counts(course) %}
+        {% set state = progress.course_state(course) %}
+        <li class="curriculum-course {{ state }}">
+            <div class="curriculum-course-head">
+                <a href="{{ url_for('view_course', course_id=course.id) }}" class="curriculum-course-title">
+                    {% if course.code %}{{ course.code }} · {% endif %}{{ course.title }}</a>
+                <span class="state-chip {{ state }}">{{ {'done': 'Done', 'open': 'Ready', 'locked': 'Waiting on prerequisites'}[state] }}</span>
+            </div>
+            <div class="curricula-meta">
+                {{ counts[0] }} of {{ counts[1] }} lessons done
+                {% if course.credits is not none %} · {{ '%g'|format(course.credits) }} credits{% endif %}
+                {% if course.estimated_hours is not none %} · {{ course.estimated_hours }} hours{% endif %}
+                {% if course.term %} · {{ course.term }}{% endif %}
+            </div>
+            {% if course.prerequisites %}
+            <div class="curricula-meta">Requires:
+                {% for p in course.prerequisites %}<a href="{{ url_for('view_course', course_id=p.id) }}">{{ p.title }}</a>{% if p.id in progress.done_courses %} ✓{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
+            </div>
+            {% endif %}
+            {% if counts[1] %}<span class="curriculum-bar"><span style="width: {{ (100 * counts[0] / counts[1])|round(0)|int }}%"></span></span>{% endif %}
+        </li>
+        {% endfor %}
+    </ol>
+</div>
+{% endblock %}

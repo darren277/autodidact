@@ -56,6 +56,7 @@
 
                 <div class="side-menu-section">
                     <div class="side-menu-section-title">Learning Tools</div>
+                    <li><a href="{{ url_for('curricula.index') }}" class="{% if active_page == 'curricula' %}active{% endif %}">Curricula</a></li>
                     <li><a href="{{ url_for('calendar') }}" class="{% if active_page == 'calendar' %}active{% endif %}">Calendar</a></li>
                     <li><a href="{{ url_for('quiz.index') }}" class="{% if active_page == 'quizzes' %}active{% endif %}">Quizzes</a></li>
                     <li><a href="{{ url_for('practice') }}" class="{% if active_page == 'practice' %}active{% endif %}">Practice</a></li>
