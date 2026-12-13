@@ -90,6 +90,17 @@ def import_decks(folder=None):
                 print(f"  warning: {w} (left unattached)")
 
 
+def _owner_id(email):
+    """The id of the user with this email (for --owner), exiting with a message if there's none."""
+    if not email:
+        return None
+    user = User.query.filter(db.func.lower(User.email) == email.strip().lower()).first()
+    if user is None:
+        print(f"No user with email {email!r} (sign in once first, or use another --owner)")
+        sys.exit(1)
+    return user.id
+
+
 def import_curriculum(args):
     """Import a curriculum bundle (JSON). See lib/edu/bundle.py and docs/CURRICULA.md."""
     import argparse
@@ -100,6 +111,7 @@ def import_curriculum(args):
     p.add_argument("--overwrite", action="store_true", help="apply the bundle even over rows edited here")
     p.add_argument("--source", help="source name (default: the bundle's own, else 'bundle')")
     p.add_argument("--instance", help="source instance, e.g. a base URL (default: the bundle's own)")
+    p.add_argument("--owner", help="email of the user who owns the curriculum and the exams' draft quizzes")
     a = p.parse_args(args)
     try:
         text = sys.stdin.read() if a.file == "-" else open(a.file, encoding="utf-8").read()
@@ -109,11 +121,50 @@ def import_curriculum(args):
         sys.exit(1)
     with app.app_context():
         try:
-            result = import_bundle(bundle, source=a.source, instance=a.instance,
+            result = import_bundle(bundle, source=a.source, instance=a.instance, owner_id=_owner_id(a.owner),
                                    overwrite=a.overwrite, dry_run=a.dry_run)
         except BundleError as e:
             print(e)
             sys.exit(1)
+    print(result.summary())
+    if result.course_ids:
+        print("  course ids: " + ", ".join(map(str, result.course_ids))
+              + (f"; curriculum id: {result.curriculum_id}" if result.curriculum_id else ""))
+
+
+def import_openproject(args):
+    """Import an OpenProject project (and its subprojects) as a curriculum. See lib/edu/op_import.py."""
+    import argparse
+    from lib.apis.openproject import OpenProjectClient, OpenProjectError
+    from lib.edu.bundle import BundleError, import_bundle
+    from lib.edu.op_import import project_to_bundle
+    from settings import OPENPROJECT_API_KEY, OPENPROJECT_URL
+    p = argparse.ArgumentParser(prog="manage.py import_openproject")
+    p.add_argument("project", help="project id or identifier, e.g. anthropology or learning")
+    p.add_argument("--url", default=OPENPROJECT_URL, help="OpenProject base URL (default: OPENPROJECT_URL)")
+    p.add_argument("--owner", help="email of the user who owns the curriculum and the exams' draft quizzes")
+    p.add_argument("--no-subprojects", action="store_true", help="import only this project, as one course")
+    p.add_argument("--dry-run", action="store_true", help="report what would change, write nothing")
+    p.add_argument("--overwrite", action="store_true", help="apply OpenProject's version even over edits made here")
+    p.add_argument("--save-bundle", metavar="FILE", help="also write the bundle that was built, to inspect or reuse")
+    a = p.parse_args(args)
+    try:
+        client = OpenProjectClient(a.url, OPENPROJECT_API_KEY)
+        bundle, warnings = project_to_bundle(client, a.project, subprojects=not a.no_subprojects)
+    except OpenProjectError as e:
+        print(e)
+        sys.exit(1)
+    if a.save_bundle:
+        with open(a.save_bundle, "w", encoding="utf-8") as f:
+            f.write(json.dumps(bundle, indent=2, ensure_ascii=False) + "\n")
+        print(f"Wrote {a.save_bundle}")
+    with app.app_context():
+        try:
+            result = import_bundle(bundle, owner_id=_owner_id(a.owner), overwrite=a.overwrite, dry_run=a.dry_run)
+        except BundleError as e:
+            print(e)
+            sys.exit(1)
+    result.warnings[:0] = warnings
     print(result.summary())
     if result.course_ids:
         print("  course ids: " + ", ".join(map(str, result.course_ids))
@@ -334,15 +385,6 @@ def seed_example_data():
         db.session.commit()
         print("Example data seeded successfully!")
 
-def migrate(course_name: str):
-    from utils.op2auto import export_project
-
-    project = export_project(course_name)
-
-    if project is None:
-        print(f"Project not found: {course_name}")
-        return
-
 def migrate_chat_history():
     """Migrate from old ChatHistory model to new Chat and Message models."""
     with app.app_context():
@@ -482,6 +524,7 @@ if __name__ == '__main__':
         print("  import_decks [folder] - Import quiz decks from JSON files (default: decks/)")
         print("  import_curriculum <file> [--dry-run] [--overwrite] - Import a curriculum bundle")
         print("  export_curriculum (--course ID ... | --curriculum ID) [-o FILE] - Export a bundle")
+        print("  import_openproject <project> [--dry-run] [--owner EMAIL] - Import an OpenProject project")
         print("  drop_tables - Drop all database tables")
         print("  seed_data - Seed database with example data")
         print("  show_tables - Show all tables and their contents")
@@ -508,13 +551,8 @@ if __name__ == '__main__':
         show_tables()
     elif command == 'migrate_chat_history':
         migrate_chat_history()
-    elif sys.argv[1] == "migrate":
-        if len(sys.argv) < 3:
-            print("Usage: python manage.py migrate <course_name>")
-            sys.exit(1)
-        course_identifier = sys.argv[2]
-        print(f"Importing course: {course_identifier}")
-        migrate(course_identifier)
+    elif command == 'import_openproject':
+        import_openproject(sys.argv[2:])
     else:
         print(f"Unknown command: {command}")
         sys.exit(1)
