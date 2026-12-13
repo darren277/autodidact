@@ -55,6 +55,7 @@ set up Google sign-in: see the [Setup Guide](./docs/SETUP.md#signing-in).
 - **[Database Migration](./docs/DATABASE_MIGRATION_SUMMARY.md)** - Database schema and migration details
 - **[Encryption Guide](./docs/ENCRYPTION_README.md)** - Security and encryption implementation
 - **[Quizzes](./docs/QUIZZES.md)** - Quiz decks, deck file format and import
+- **[Curricula](./docs/CURRICULA.md)** - Curricula, syllabi, learning objectives (Bloom's levels) and prerequisite graphs
 
 ## 🏗️ Architecture
 
