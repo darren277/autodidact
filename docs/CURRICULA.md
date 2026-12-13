@@ -49,112 +49,48 @@ Synthesis → create. The database refuses any other value.
 
 ## Where it shows up
 
-- **Course form / page:** syllabus fields, entry requirements, and a prerequisite-course picker.
-- **Module form / page:** a prerequisite-module picker. The picker used to receive no modules, so saving a
-  module silently cleared its prerequisites; that's fixed. On the module page, prerequisites show in the
-  teacher sidebar.
-- **Lesson page:** objectives with a Bloom's-level badge.
+- **Curricula** (sidebar → Curricula, `/curricula`):
+  - The list shows published curricula and your own drafts, with your progress through each.
+  - A curriculum's page has three parts:
+    - **Learn next:** lessons whose prerequisites are all done. Those are the lesson's own prerequisites,
+      its module's and its course's.
+    - **A prerequisite graph of its courses:** done in green, ready in blue, waiting dashed in grey.
+    - **The courses in order**, with progress and syllabus facts.
+  - Teachers can create, edit and delete curricula. Editing covers title, description, published, and which
+    courses it holds, in what order. Deleting keeps the courses. "Download as bundle" exports the
+    curriculum.
+- **Course form / page:**
+  - The form has the syllabus fields, entry requirements, and a prerequisite-course picker.
+  - The page has the same graph for its lessons (when any of them have prerequisites), plus the curricula it
+    belongs to.
+- **Module form / page:**
+  - The form has a prerequisite-module picker. The picker used to receive no modules, so saving a module
+    silently cleared its prerequisites; that's fixed.
+  - On the page, prerequisites show in the teacher sidebar.
+- **Lesson page:** objectives with a Bloom's-level badge. In teacher mode there's an **Objectives** button.
+- **Objective editor** (`/lessons/<id>/objectives`, teacher mode):
+  - Add, edit, reorder and delete objectives: statement, Bloom's level, code, acceptance criteria and
+    minutes.
+  - Pick their prerequisites among the course's other objectives; cycles are refused.
+  - **Suggestions** draft objectives at a chosen Bloom's level from the lesson's content, using your own
+    OpenAI key (Responses API, `lib/edu/suggest.py`). Each one has an Add button. (The lesson edit form's
+    old free-text objectives, which were never saved, now link here.)
 - **Quiz generation and the learning assistant:** objectives, with their levels, are part of the lesson
-  context.
+  context. For an exam's draft quiz, questions are generated from the whole module.
 - `manage.py seed_data` seeds a syllabus with leveled objectives and a lesson prerequisite chain.
 
-Still to come: an objective editor (the lesson edit form has no save handler yet), curriculum pages with a
-graph view and "learnable next".
+**Progress rules** (`lib/edu/progress.py`):
+- A lesson is done when it's marked complete.
+- A module is done when all its lessons are. An empty module doesn't hold anything up.
+- A course is done when it has lessons and all of them are done. An empty course is never "done".
+- Prerequisite courses outside the curriculum still count.
 
-## Bundles
+**Graph layout** (`lib/edu/layout.py`):
+- Each item sits one column to the right of its furthest prerequisite.
+- It's drawn as plain SVG on the server, with no JavaScript.
 
-A **curriculum bundle** is one JSON document that holds a curriculum, its courses, modules, lessons and
-objectives, and the prerequisites between them. It's how structure moves in and out of autodidact without
-depending on any other tool. You can export a course to share it. An outside tool (OpenProject, a notes
-vault, a script) can write a bundle for autodidact to import. Code: `lib/edu/bundle.py`. Example:
-`curricula/anthropology_intro.json`.
-
-```json
-{
-  "format": "autodidact.curriculum", "version": 1,
-  "source": {"name": "openproject", "instance": "https://op.example.com"},
-  "curriculum": {"key": "learning", "title": "Learning", "courses": ["anth-101"]},
-  "courses": [{
-    "key": "anth-101", "title": "Introduction to Anthropology", "code": "ANTH 101", "credits": 3,
-    "estimated_hours": 45, "requirements": ["None"], "prerequisites": [],
-    "modules": [{
-      "key": "m1", "title": "Module 1: Introduction",
-      "lessons": [{
-        "key": "l1.1", "title": "Lesson 1.1: What is Anthropology?", "content": "Markdown...",
-        "estimated_minutes": 60, "prerequisites": [],
-        "objectives": [{"key": "l1.1-a", "statement": "Define anthropology", "blooms_level": "remember",
-                        "acceptance_criteria": "...", "prerequisites": []}]
-      }]
-    }]
-  }]
-}
-```
-
-**Fields.** `title` is required on everything except objectives, which need a `statement` instead. Every
-other field is optional, and a field an item leaves out is left alone on import:
-
-| Item | Fields |
-|---|---|
-| curriculum | `title`, `description`, `published`, `courses` (course keys, in order; default: every course in the bundle) |
-| course | `title` (≤100), `description`, `overview`, `objectives` (list), `requirements` (list), `code`, `credits`, `term`, `estimated_hours`, `rationale`, `published` |
-| module | `title` (≤100), `description`, `overview`, `resources`, `assessment`, `learning_outcomes` (list), `published` |
-| lesson | `title` (≤100), `content` (Markdown), `overview`, `examples`, `exercises`, `difficulty`, `tags` (list), `estimated_minutes`, `start_date`, `end_date` (ISO dates), `published` |
-| objective | `statement`, `blooms_level` (revised or original name), `code`, `acceptance_criteria`, `estimated_minutes` |
-| exam (in a module's `exams` list) | `title` (≤200), `description` |
-
-**Exams.** A module can list `exams`, and each becomes a **draft quiz deck** on that module. A draft is
-visible only to its owner, so exams are imported only when an owner is given (`--owner EMAIL`). Without
-one they're skipped with a warning. The draft starts empty. In the quiz editor, "Generate more questions
-from the whole module" writes questions from every lesson in the module and its objectives, with the
-exam's description leading. Re-imports update a draft's name and description. Once the quiz is published
-it belongs to the teacher, and the bundle no longer changes it. Exams aren't exported.
-
-**Keys and prerequisites.** Each item has a `key`, unique among items of its type within the bundle. If
-`key` is missing, it's made from the title (a course "Intro to X" gets `intro-to-x`, and its modules get
-`intro-to-x/<module title>`). Renaming an item without a key therefore makes it a new item, so give keys to
-anything you'll re-import. `prerequisites` lists keys of the same type in the same bundle. Unknown keys and
-cycles are errors. When an item includes `prerequisites`, its prerequisite list is replaced with exactly
-that.
-
-**Importing.**
-
-```bash
-uv run python manage.py import_curriculum bundle.json --dry-run     # what would change
-uv run python manage.py import_curriculum bundle.json               # do it
-uv run python manage.py import_curriculum bundle.json --overwrite   # bundle wins over edits made here
-uv run python manage.py import_curriculum bundle.json --owner you@example.com   # owner of the curriculum and exam drafts
-```
-
-- **Validation first.** The whole bundle is checked before anything is written, and every error names its
-  path (`courses[0].modules[1].lessons[2].title: required`). An invalid bundle changes nothing.
-- **Idempotent.** Each item's origin is stored in `external_ref` as (source name, source instance,
-  `<type>:<key>`), so importing the same bundle again updates the same rows. The same keys from another
-  source or instance become separate rows. `--source` / `--instance` override the bundle's `source`.
-- **Structure follows the bundle.** Parents and order come from the bundle: list position sets
-  `order`/`position`, and moving a lesson to another module in the bundle moves it here.
-- **Edits made here win by default.** After each import, a fingerprint of the row's imported fields is
-  stored. If the row has been edited here since then and the bundle now says something different, the
-  import keeps the local version and reports a conflict. `--overwrite` applies the bundle anyway.
-- **Missing items.**
-  - Objectives that this source imported earlier and that are no longer in their lesson are deleted.
-    Objectives added here are never touched.
-  - Courses, modules and lessons are only reported, because they can carry learners' progress and notes.
-    Delete them by hand if you mean to.
-
-**Exporting.**
-
-- Command line:
-
-  ```bash
-  uv run python manage.py export_curriculum --course 3 [--course 4] -o anthropology.json
-  uv run python manage.py export_curriculum --curriculum 2 -o learning.json
-  ```
-
-- Course page: the "Download as bundle" button (`/export_course/<id>.json`).
-
-Exported keys are local ids (`course-3`, `lesson-17`, …). Prerequisites pointing outside the export are
-dropped. Importing an export into another autodidact creates a copy there, and importing the same file
-again updates that copy.
+Still to come: mastery per objective from quiz retention (cards can already be linked to objectives
+through `deck_card.objective_id`), and a per-user OpenProject connection with an import page.
 
 ## Migration 0005
 
