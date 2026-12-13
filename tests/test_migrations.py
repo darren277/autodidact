@@ -103,3 +103,40 @@ def test_0003_refuses_to_drop_a_legacy_quiz_table_with_rows(scratch_app):
             conn.execute(sa.text("DELETE FROM quiz"))
         upgrade_database()
         assert not sa.inspect(db.engine).has_table("quiz")
+
+
+def test_0005_moves_json_objectives_and_prerequisites_into_rows_and_back(scratch_app):
+    """Lesson objectives and lesson/module prerequisite ids become rows; the downgrade restores them."""
+    import json
+    from flask_migrate import downgrade, upgrade
+    with scratch_app.app_context():
+        upgrade(revision="0004")
+        with db.engine.begin() as c:
+            c.execute(sa.text("INSERT INTO course (id, title, prerequisites) VALUES (1, 'C', '[\"basic algebra\"]')"))
+            c.execute(sa.text("INSERT INTO module (id, title, course_id, prerequisites) VALUES "
+                              "(1, 'M1', 1, NULL), (2, 'M2', 1, '[1, 2, 99]')"))  # self and unknown ids skipped
+            c.execute(sa.text(
+                "INSERT INTO lesson (id, title, module_id, learning_objectives, prerequisites) VALUES "
+                "(1, 'L1', 1, '[\"Define a variable\", \"  \", \"Explain types\"]', NULL), "
+                "(2, 'L2', 1, 'not json', '[\"1\", 1, \"x\"]'), "             # digit strings ok, dupes once
+                "(3, 'L3', 2, NULL, '{\"not\": \"a list\"}')"))
+
+        upgrade(revision="0005")
+        with db.engine.connect() as c:
+            objectives = c.execute(sa.text(
+                'SELECT lesson_id, statement, "order", blooms_level FROM learning_objective ORDER BY id')).all()
+            assert [tuple(r) for r in objectives] == [(1, "Define a variable", 1, None), (1, "Explain types", 2, None)]
+            assert c.execute(sa.text("SELECT lesson_id, prerequisite_id FROM lesson_prerequisite")).all() == [(2, 1)]
+            assert c.execute(sa.text("SELECT module_id, prerequisite_id FROM module_prerequisite")).all() == [(2, 1)]
+            assert c.execute(sa.text("SELECT requirements FROM course")).scalar() == '["basic algebra"]'
+            cols = {col["name"] for col in sa.inspect(c).get_columns("lesson")}
+            assert not {"learning_objectives", "prerequisites"} & cols
+
+        downgrade(revision="0004")
+        with db.engine.connect() as c:
+            lessons = dict(c.execute(sa.text("SELECT id, learning_objectives FROM lesson")).all())
+            assert json.loads(lessons[1]) == ["Define a variable", "Explain types"] and lessons[2] is None
+            assert c.execute(sa.text("SELECT prerequisites FROM lesson WHERE id = 2")).scalar() == "[1]"
+            assert c.execute(sa.text("SELECT prerequisites FROM module WHERE id = 2")).scalar() == "[1]"
+            assert c.execute(sa.text("SELECT prerequisites FROM course")).scalar() == '["basic algebra"]'
+            assert not sa.inspect(c).has_table("learning_objective")
