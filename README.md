@@ -41,6 +41,7 @@ uv sync
 uv run python manage.py upgrade_db        # create/migrate the schema
 uv run python manage.py seed_data        # optional sample data
 uv run python manage.py import_decks     # optional sample quiz decks
+uv run python manage.py import_curriculum curricula/anthropology_intro.json  # optional sample curriculum
 make dev                                 # or: uv run python wsgi.py
 ```
 
