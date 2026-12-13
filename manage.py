@@ -2,6 +2,7 @@
 """
 Database management script for the autodidact application.
 """
+import json
 import os
 import sys
 
@@ -87,6 +88,71 @@ def import_decks(folder=None):
             print(f"{r.slug}: {r.added} added, {r.updated} updated, {r.retired} retired{extra}")
             for w in r.warnings:
                 print(f"  warning: {w} (left unattached)")
+
+
+def import_curriculum(args):
+    """Import a curriculum bundle (JSON). See lib/edu/bundle.py and docs/CURRICULA.md."""
+    import argparse
+    from lib.edu.bundle import BundleError, import_bundle
+    p = argparse.ArgumentParser(prog="manage.py import_curriculum")
+    p.add_argument("file", help="bundle file (.json), or - for stdin")
+    p.add_argument("--dry-run", action="store_true", help="report what would change, write nothing")
+    p.add_argument("--overwrite", action="store_true", help="apply the bundle even over rows edited here")
+    p.add_argument("--source", help="source name (default: the bundle's own, else 'bundle')")
+    p.add_argument("--instance", help="source instance, e.g. a base URL (default: the bundle's own)")
+    a = p.parse_args(args)
+    try:
+        text = sys.stdin.read() if a.file == "-" else open(a.file, encoding="utf-8").read()
+        bundle = json.loads(text)
+    except (OSError, ValueError) as e:
+        print(f"Can't read {a.file}: {e}")
+        sys.exit(1)
+    with app.app_context():
+        try:
+            result = import_bundle(bundle, source=a.source, instance=a.instance,
+                                   overwrite=a.overwrite, dry_run=a.dry_run)
+        except BundleError as e:
+            print(e)
+            sys.exit(1)
+    print(result.summary())
+    if result.course_ids:
+        print("  course ids: " + ", ".join(map(str, result.course_ids))
+              + (f"; curriculum id: {result.curriculum_id}" if result.curriculum_id else ""))
+
+
+def export_curriculum(args):
+    """Export courses or a curriculum as a bundle (JSON)."""
+    import argparse
+    from lib.edu.bundle import export_bundle
+    from models.curriculum import Curriculum
+    p = argparse.ArgumentParser(prog="manage.py export_curriculum")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--course", type=int, action="append", help="course id (repeatable)")
+    g.add_argument("--curriculum", type=int, help="curriculum id")
+    p.add_argument("-o", "--output", help="output file (default: stdout)")
+    p.add_argument("--instance", default="", help="this autodidact's address, recorded in the bundle")
+    a = p.parse_args(args)
+    with app.app_context():
+        if a.curriculum:
+            cur = db.session.get(Curriculum, a.curriculum)
+            if cur is None:
+                print(f"No curriculum {a.curriculum}")
+                sys.exit(1)
+            bundle = export_bundle(curriculum=cur, instance=a.instance)
+        else:
+            courses = [db.session.get(Course, i) for i in a.course]
+            missing = [i for i, c in zip(a.course, courses) if c is None]
+            if missing:
+                print("No course " + ", ".join(map(str, missing)))
+                sys.exit(1)
+            bundle = export_bundle(courses=courses, instance=a.instance)
+    text = json.dumps(bundle, indent=2, ensure_ascii=False) + "\n"
+    if a.output:
+        with open(a.output, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"Wrote {a.output}")
+    else:
+        sys.stdout.write(text)
 
 
 def create_tables():
@@ -414,6 +480,8 @@ if __name__ == '__main__':
         print("Commands:")
         print("  upgrade_db - Apply schema migrations (create_tables is an alias)")
         print("  import_decks [folder] - Import quiz decks from JSON files (default: decks/)")
+        print("  import_curriculum <file> [--dry-run] [--overwrite] - Import a curriculum bundle")
+        print("  export_curriculum (--course ID ... | --curriculum ID) [-o FILE] - Export a bundle")
         print("  drop_tables - Drop all database tables")
         print("  seed_data - Seed database with example data")
         print("  show_tables - Show all tables and their contents")
@@ -428,6 +496,10 @@ if __name__ == '__main__':
         upgrade_db()
     elif command == 'import_decks':
         import_decks(sys.argv[2] if len(sys.argv) > 2 else None)
+    elif command == 'import_curriculum':
+        import_curriculum(sys.argv[2:])
+    elif command == 'export_curriculum':
+        export_curriculum(sys.argv[2:])
     elif command == 'drop_tables':
         drop_tables()
     elif command == 'seed_data':

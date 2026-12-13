@@ -440,6 +440,22 @@ def view_course(course_id):
         return redirect(url_for('list_courses'))
     return render_template('courses/view.html', course=course)
 
+@app.route('/export_course/<int:course_id>.json')
+def export_course(course_id):
+    """The course as a curriculum bundle (docs/CURRICULA.md), as a download."""
+    import json as _json
+    import re
+    from lib.edu.bundle import export_bundle
+    from models.lessons import Course
+    course = db.session.get(Course, course_id)
+    if not course:
+        return jsonify({"error": "Course not found"}), 404
+    body = _json.dumps(export_bundle(courses=[course], instance=request.host_url.rstrip('/')),
+                       indent=2, ensure_ascii=False)
+    name = re.sub(r'[^A-Za-z0-9_-]+', '_', course.code or course.title or 'course').strip('_') or 'course'
+    return Response(body, mimetype='application/json',
+                    headers={'Content-Disposition': f'attachment; filename="{name}.json"'})
+
 @app.route('/delete_course/<course_id>', methods=['POST'])
 def delete_course(course_id):
     return delete_course_route(db, course_id)
