@@ -86,10 +86,8 @@ def lesson_text(lesson) -> str:
     module = getattr(lesson, "module", None)
     if module is not None and module.title:
         parts.append(f"Module: {module.title}")
-    try:
-        objectives = lesson.get_learning_objectives()
-    except Exception:  # malformed JSON in an old row
-        objectives = []
+    from lib.edu.taxonomy import objective_lines
+    objectives = objective_lines(lesson)
     if objectives:
         parts.append("Learning objectives:\n" + "\n".join(f"- {o}" for o in objectives))
     for label, value in (("Overview", lesson.overview), ("Content", lesson.content),

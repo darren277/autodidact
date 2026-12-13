@@ -20,6 +20,7 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
 
 import models.lessons  # noqa: E402,F401  (every table, for migrations)
+import models.curriculum  # noqa: E402,F401
 import models.quiz  # noqa: E402,F401
 import models.user  # noqa: E402,F401
 from flask_migrate import Migrate  # noqa: E402
@@ -133,6 +134,11 @@ def drop_tables():
                 print("You may need to manually drop tables or use database management tools.")
                 raise
 
+def _lo(statement, blooms_level, order):
+    from models.curriculum import LearningObjective
+    return LearningObjective(statement=statement, blooms_level=blooms_level, order=order)
+
+
 def seed_example_data():
     """Seed the database with example data."""
     with app.app_context():
@@ -155,7 +161,8 @@ def seed_example_data():
         print("Note: Test user has a placeholder API key. Replace with a real key for actual testing.")
         
         # Create a sample course
-        course = Course(title="Introduction to Programming")
+        course = Course(title="Introduction to Programming", code="PROG 101", credits=3, estimated_hours=40,
+                        rationale="For complete beginners who want to write small, useful Python programs.")
         db.session.add(course)
         db.session.commit()
         
@@ -174,7 +181,7 @@ def seed_example_data():
                 estimated_time_minutes=30,
                 difficulty="beginner",
                 tags='["Python", "Variables", "Data Types"]',
-                learning_objectives='["Understand what variables are", "Learn about different data types", "Practice creating and using variables"]',
+                objectives=[_lo("Understand what variables are", "understand", 1), _lo("Learn about different data types", "remember", 2), _lo("Practice creating and using variables", "apply", 3)],
                 examples="```python\n# String variable\nname = 'John'\n\n# Integer variable\nage = 25\n\n# Float variable\nheight = 5.9\n\n# Boolean variable\nis_student = True\n```",
                 exercises="1. Create a variable called 'city' and assign it the value 'New York'\n2. Create a variable called 'population' and assign it the value 8336817\n3. Print both variables using the print() function",
                 overview="This lesson introduces the fundamental concept of variables and the basic data types in Python."
@@ -187,7 +194,7 @@ def seed_example_data():
                 estimated_time_minutes=45,
                 difficulty="beginner",
                 tags='["Python", "Control Flow", "Loops", "Conditionals"]',
-                learning_objectives='["Understand if/elif/else statements", "Learn about for and while loops", "Practice writing conditional logic"]',
+                objectives=[_lo("Understand if/elif/else statements", "understand", 1), _lo("Learn about for and while loops", "remember", 2), _lo("Practice writing conditional logic", "apply", 3)],
                 examples="```python\n# If statement\nif age >= 18:\n    print('Adult')\nelif age >= 13:\n    print('Teenager')\nelse:\n    print('Child')\n\n# For loop\nfor i in range(5):\n    print(i)\n```",
                 exercises="1. Write a program that checks if a number is positive, negative, or zero\n2. Create a loop that prints the first 10 even numbers\n3. Write a program that finds the largest number in a list",
                 overview="This lesson covers the essential control flow structures that allow you to make decisions and repeat code in Python."
@@ -200,7 +207,7 @@ def seed_example_data():
                 estimated_time_minutes=0,
                 difficulty="intermediate",
                 tags='["Python", "Functions", "Code Organization"]',
-                learning_objectives='["Define and call functions", "Understand parameters and return values", "Learn about scope and local variables"]',
+                objectives=[_lo("Define and call functions", "apply", 1), _lo("Understand parameters and return values", "understand", 2), _lo("Learn about scope and local variables", "remember", 3)],
                 examples="```python\n# Simple function\ndef greet(name):\n    return f'Hello, {name}!'\n\n# Function with multiple parameters\ndef add_numbers(a, b):\n    return a + b\n\n# Function with default parameters\ndef greet_with_title(name, title='Mr.'):\n    return f'Hello, {title} {name}!'\n```",
                 exercises="1. Create a function that calculates the area of a circle\n2. Write a function that checks if a number is prime\n3. Create a function that reverses a string",
                 overview="This lesson teaches you how to create and use functions to organize and reuse your code effectively."
@@ -209,6 +216,8 @@ def seed_example_data():
         
         for lesson in lessons:
             db.session.add(lesson)
+        lessons[1].prerequisites.append(lessons[0])  # Control Flow requires Variables
+        lessons[2].prerequisites.append(lessons[1])  # Functions requires Control Flow
         
         # Create sample calendar events
         from datetime import datetime, timedelta

@@ -79,6 +79,9 @@ class DeckCard(db.Model):
     correct = db.Column(JSONType, nullable=True)   # question cards: ["D"] or ["A", "C"]
     explanation = db.Column(db.Text, nullable=False, default='')
     retired_at = db.Column(db.DateTime, nullable=True)
+    # The learning objective this card assesses, if any: retention on it feeds that objective's mastery.
+    objective_id = db.Column(db.Integer, db.ForeignKey('learning_objective.id', ondelete='SET NULL'),
+                             nullable=True, index=True)
 
     def to_engine_card(self):
         from lib.quiz.engine import Card
