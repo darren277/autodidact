@@ -104,11 +104,15 @@ def generate_for_lesson(lesson_id):
 @bp.post('/quizzes/<slug>/generate')
 def generate_more(slug):
     deck, user = _editable_deck(slug)
-    if deck.lesson is None:
-        flash("This quiz isn't attached to a lesson, so there's nothing to generate from.", 'error')
+    if deck.lesson is not None:
+        material = deck.lesson
+    elif deck.module is not None:  # a module-level quiz (e.g. an exam): draw on every lesson
+        material = generate.module_material(deck.module, brief=deck.description)
+    else:
+        flash("This quiz isn't attached to a lesson or module, so there's nothing to generate from.", 'error')
         return redirect(url_for('quiz_authoring.edit', slug=slug))
     try:
-        questions = _generate(deck.lesson, _count(), user, avoid=[c.front for c in deck.active_cards()])
+        questions = _generate(material, _count(), user, avoid=[c.front for c in deck.active_cards()])
     except GenerationError as e:
         flash(str(e), 'error')
         return redirect(url_for('quiz_authoring.edit', slug=slug))

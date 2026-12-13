@@ -64,11 +64,14 @@ FIELDS = {
         "statement": ("text",), "blooms_level": ("blooms",), "code": ("str", 50),
         "acceptance_criteria": ("text",), "estimated_minutes": ("int",),
     },
+    # an exam becomes a draft quiz deck on its module (see import_bundle's owner_id)
+    "exam": {"title": ("str", 200), "description": ("text",)},
 }
 REQUIRED = {"curriculum": "title", "course": "title", "module": "title", "lesson": "title",
-            "learning_objective": "statement"}
-CHILDREN = {"course": ("modules", "module"), "module": ("lessons", "lesson"),
-            "lesson": ("objectives", "learning_objective")}
+            "learning_objective": "statement", "exam": "title"}
+CHILDREN = {"course": [("modules", "module")], "module": [("lessons", "lesson"), ("exams", "exam")],
+            "lesson": [("objectives", "learning_objective")]}
+ATTRS = {("exam", "title"): "name"}  # bundle field -> model attribute, where they differ
 
 
 class BundleError(ValueError):
@@ -153,9 +156,12 @@ class _Validator:
                     normalize_blooms_level(v)
                 except ValueError:
                     self.err(p, f"unknown Bloom's level {v!r} (use one of {', '.join(BLOOMS_LEVELS)})")
+        child_lists = {list_name for list_name, _ in CHILDREN.get(entity_type, [])}
+        allowed = {"key", "prerequisites"} | ({"courses"} if entity_type == "curriculum" else set())
+        if entity_type == "exam":
+            allowed.discard("prerequisites")
         for name in item:
-            if name not in FIELDS[entity_type] and name not in ("key", "prerequisites", "courses") \
-                    and name != CHILDREN.get(entity_type, (None,))[0]:
+            if name not in FIELDS[entity_type] and name not in allowed and name not in child_lists:
                 self.err(f"{path}.{name}", "unknown field")
         required = REQUIRED[entity_type]
         if not (isinstance(item.get(required), str) and item[required].strip()):
@@ -181,12 +187,11 @@ class _Validator:
                                         and all(isinstance(x, (str, int)) and not isinstance(x, bool) for x in prereqs)):
             self.err(f"{path}.prerequisites", "must be a list of keys")
         self.items.append((entity_type, key, item, path, parent_key))
-        if entity_type in CHILDREN:
-            list_name, child_type = CHILDREN[entity_type]
+        for list_name, child_type in CHILDREN.get(entity_type, []):
             children = item.get(list_name, [])
             if not isinstance(children, list):
                 self.err(f"{path}.{list_name}", "must be a list")
-                return
+                continue
             for i, child in enumerate(children):
                 title = child.get(REQUIRED[child_type], "") if isinstance(child, dict) else ""
                 self.walk(child_type, child, f"{path}.{list_name}[{i}]", key, f"{key}/{_slug(title)}")
@@ -262,8 +267,13 @@ def validate(bundle):
 def _model(entity_type):
     from models.curriculum import Curriculum, LearningObjective
     from models.lessons import Course, Lesson, Module
+    from models.quiz import Deck
     return {"curriculum": Curriculum, "course": Course, "module": Module, "lesson": Lesson,
-            "learning_objective": LearningObjective}[entity_type]
+            "learning_objective": LearningObjective, "exam": Deck}[entity_type]
+
+
+def _attr(entity_type, name):
+    return ATTRS.get((entity_type, name), name)
 
 
 def _get(row, entity_type, name):
@@ -272,7 +282,7 @@ def _get(row, entity_type, name):
     if kind == "minutes":
         h, m = row.estimated_time_hours, row.estimated_time_minutes
         return None if h is None and m is None else (h or 0) * 60 + (m or 0)
-    value = getattr(row, name)
+    value = getattr(row, _attr(entity_type, name))
     if kind == "list":
         try:
             return json.loads(value) if value else []
@@ -297,8 +307,10 @@ def _set(row, entity_type, name, value):
         setattr(row, name, normalize_blooms_level(value))
     elif kind == "num":
         setattr(row, name, float(value) if value is not None else None)
+    elif entity_type == "exam" and value is None:
+        setattr(row, _attr(entity_type, name), "")
     else:
-        setattr(row, name, value)
+        setattr(row, _attr(entity_type, name), value)
 
 
 def fingerprint(row, entity_type):
@@ -342,6 +354,7 @@ def import_bundle(bundle, *, source=None, instance=None, owner_id=None, overwrit
     result = ImportResult(source=source, instance=instance, dry_run=dry_run)
     rows = {}  # (type, key) -> row
     conflicted = set()  # (type, key) of rows left as edited here
+    exams_without_owner = 0
 
     position = {}
     counters = {}
@@ -359,11 +372,27 @@ def import_bundle(bundle, *, source=None, instance=None, owner_id=None, overwrit
             if ref is not None and row is None:
                 result.warnings.append(f"{path}: the row imported earlier was deleted here; created again")
             values = _normalized(entity_type, item)
-            if row is None:
+            if row is None and entity_type == "exam":
+                if owner_id is None:
+                    exams_without_owner += 1
+                    continue
+                import secrets
+                row = model(slug=f"exam-{secrets.token_hex(4)}", kind="questions", source="manual",
+                            status="draft", owner_id=owner_id, description="")
+                db.session.add(row)
+                apply = True
+                result.bump("created", entity_type)
+            elif row is None:
                 row = model()
                 db.session.add(row)
                 apply = True
                 result.bump("created", entity_type)
+            elif entity_type == "exam" and not row.is_draft:
+                # published: it's the teacher's quiz now, so the bundle no longer changes it
+                result.bump("unchanged", entity_type)
+                rows[(entity_type, key)] = row
+                conflicted.add((entity_type, key))
+                continue
             else:
                 edited = ref.content_hash is not None and fingerprint(row, entity_type) != ref.content_hash
                 differs = any(_get(row, entity_type, n) != v for n, v in values.items())
@@ -389,16 +418,22 @@ def import_bundle(bundle, *, source=None, instance=None, owner_id=None, overwrit
             elif entity_type == "learning_objective":
                 row.lesson = rows[("lesson", parent)]
                 row.order = position[(entity_type, key)]
+            elif entity_type == "exam":
+                row.module_id = rows[("module", parent)].id
             elif entity_type == "curriculum" and owner_id and row.owner_id is None:
                 row.owner_id = owner_id
             db.session.flush()
             rows[(entity_type, key)] = row
             if ref is None:
                 ref = ExternalRef(source=source, source_instance=instance, external_id=external_id,
-                                  entity_type=entity_type)
+                                  entity_type="deck" if entity_type == "exam" else entity_type)
                 db.session.add(ref)
             ref.entity_id = row.id
             ref.synced_at = datetime.utcnow()
+
+        if exams_without_owner:
+            result.warnings.append(f"{exams_without_owner} exam(s) not imported: exams become draft quizzes, "
+                                   "which need an owner (pass owner_id, or --owner EMAIL on the command line)")
 
         # prerequisites (only where the item lists them)
         for entity_type, key, item, path, _ in items:

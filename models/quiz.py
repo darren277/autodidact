@@ -51,6 +51,7 @@ class Deck(db.Model):
     status = db.Column(db.String(20), nullable=False, default='published', server_default='published')
 
     lesson = db.relationship('Lesson')
+    module = db.relationship('Module')
     cards = db.relationship('DeckCard', backref='deck', lazy=True, order_by='DeckCard.position',
                             cascade='all, delete-orphan', passive_deletes=True)
 

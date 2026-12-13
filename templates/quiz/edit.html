@@ -20,6 +20,8 @@
         <span class="quiz-badge {{ 'draft' if deck.is_draft }}">{{ 'Draft: only you can see it' if deck.is_draft else 'Published' }}</span>
         {% if deck.lesson %}
         <span class="quiz-meta">From <a href="{{ url_for('view_lesson', lesson_id=deck.lesson.id) }}">{{ deck.lesson.title }}</a></span>
+        {% elif deck.module %}
+        <span class="quiz-meta">On <a href="{{ url_for('module', module_id=deck.module.id) }}">{{ deck.module.title }}</a></span>
         {% endif %}
         <span class="quiz-meta">{{ cards|length }} question{{ '' if cards|length == 1 else 's' }}</span>
     </div>
@@ -98,14 +100,14 @@
 
     <form class="quiz-card quiz-edit-more" id="bottom" method="post" action="{{ url_for('quiz_authoring.generate_more', slug=deck.slug) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        {% if deck.lesson %}
+        {% if deck.lesson or deck.module %}
         <label>Generate
             <input type="number" name="count" value="{{ default_count }}" min="{{ min_count }}" max="{{ max_count }}">
-            more questions from the lesson
+            more questions from the {{ 'lesson' if deck.lesson else 'whole module' }}
         </label>
         <button type="submit" class="btn btn-outline" data-busy="Generating… this can take up to a minute">Generate</button>
         {% else %}
-        <p class="quiz-meta">This quiz isn't attached to a lesson, so new questions can't be generated for it.</p>
+        <p class="quiz-meta">This quiz isn't attached to a lesson or module, so new questions can't be generated for it.</p>
         {% endif %}
     </form>
 </div>

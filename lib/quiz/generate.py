@@ -98,6 +98,22 @@ def lesson_text(lesson) -> str:
     return text[:MAX_LESSON_CHARS]
 
 
+def module_material(module, brief: str | None = None):
+    """A whole module, shaped like a lesson for `generate_questions` (for module-level quizzes
+    such as exams): every lesson's overview and content, and every lesson's objectives.
+    `brief` (e.g. the exam's description) goes first, as the overview."""
+    from types import SimpleNamespace
+    lessons = sorted(module.lessons, key=lambda l: (l.order or 0, l.id))
+    sections = []
+    for lesson in lessons:
+        body = "\n\n".join(v.strip() for v in (lesson.overview, lesson.content) if v and v.strip())
+        sections.append(f"### {lesson.title}\n{body}" if body else f"### {lesson.title}")
+    return SimpleNamespace(
+        title=f"{module.title} (the whole module)", module=None, overview=brief or module.overview,
+        content="\n\n".join(sections), examples=None, exercises=None,
+        objectives=[o for lesson in lessons for o in lesson.objectives])
+
+
 def clean(raw: list[dict], avoid: list[str] = ()) -> list[Question]:
     """Keep well-formed questions, dropping duplicates (of each other and of `avoid`)."""
     seen = {front_key(q) for q in avoid}
