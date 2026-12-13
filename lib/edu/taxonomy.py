@@ -50,3 +50,14 @@ def objective_lines(lesson):
         return [str(s) for s in getter()] if getter else []
     return [f"{o.statement} (Bloom's level: {o.blooms_level})" if o.blooms_level else o.statement
             for o in rows]
+
+
+# Typical action verbs per level, for writing (and suggesting) measurable objectives.
+ACTION_VERBS = {
+    'remember': ('define', 'list', 'recall', 'identify', 'name', 'state'),
+    'understand': ('explain', 'summarize', 'classify', 'compare', 'interpret', 'describe'),
+    'apply': ('use', 'solve', 'demonstrate', 'implement', 'calculate', 'carry out'),
+    'analyze': ('differentiate', 'organize', 'attribute', 'examine', 'break down', 'contrast'),
+    'evaluate': ('judge', 'critique', 'justify', 'assess', 'defend', 'appraise'),
+    'create': ('design', 'construct', 'plan', 'produce', 'compose', 'formulate'),
+}
