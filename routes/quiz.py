@@ -28,7 +28,7 @@ from lib.quiz import runs, schedule
 from lib.quiz.engine import FlashcardDeck
 from models.quiz import Deck, DeckCard, QuizAnswer, QuizAttempt
 from models.user import User
-from routes.quiz_authoring import can_edit
+from lib.quiz.authoring import can_edit
 
 bp = Blueprint('quiz', __name__)
 

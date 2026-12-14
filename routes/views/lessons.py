@@ -71,7 +71,7 @@ def _render_lesson(lesson, preview=False):
         user_data['mode'] = 'student'  # show exactly what a student sees
 
     from routes.quiz import card_counts, deck_history, decks_for
-    from routes.quiz_authoring import can_edit
+    from lib.quiz.authoring import can_edit
     lesson_decks = decks_for(user, lesson_ids=[lesson.id])
     deck_ids = [d.id for d in lesson_decks]
 

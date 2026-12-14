@@ -23,7 +23,7 @@ import json
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, session, url_for
 
 from database import db
-from lib.edu.graph import PrerequisiteCycleError, set_prerequisites
+from lib.edu import authoring
 from lib.edu.taxonomy import ACTION_VERBS, BLOOMS_LEVELS, normalize_blooms_level
 from models.curriculum import Curriculum, LearningObjective
 from models.lessons import Course, Lesson
@@ -45,19 +45,13 @@ def _require_teacher():
         abort(403)
 
 
-def can_view(cur: Curriculum, user: User) -> bool:
-    return cur.published or cur.owner_id in (None, user.id)
-
-
-def can_edit(cur: Curriculum, user: User) -> bool:
-    return _is_teacher() and cur.owner_id in (None, user.id)
-
-
 def _curriculum(curriculum_id, *, edit=False) -> tuple[Curriculum, User]:
     cur = db.session.get(Curriculum, curriculum_id) or abort(404)
     user = _user()
-    if not can_view(cur, user) or (edit and not can_edit(cur, user)):
-        abort(404 if not can_view(cur, user) else 403)
+    if not authoring.can_view(cur, user):
+        abort(404)
+    if edit and not authoring.can_edit(cur, user, teacher=_is_teacher()):
+        abort(403)
     return cur, user
 
 
@@ -67,7 +61,7 @@ def _curriculum(curriculum_id, *, edit=False) -> tuple[Curriculum, User]:
 def index():
     from lib.edu.progress import progress_for
     user = _user()
-    curricula = [c for c in Curriculum.query.order_by(Curriculum.title).all() if can_view(c, user)]
+    curricula = [c for c in Curriculum.query.order_by(Curriculum.title).all() if authoring.can_view(c, user)]
     rows = []
     for cur in curricula:
         p = progress_for(user, cur.courses)
@@ -89,25 +83,20 @@ def view(curriculum_id):
                        state=p.course_state, label=lambda c: f"{c.code} · {c.title}" if c.code else c.title,
                        done=lambda c: c.id in p.done_courses)
     return render_template('curricula/view.html', active_page='curricula', curriculum=cur, courses=courses,
-                           progress=p, graph=graph, can_edit=can_edit(cur, user))
+                           progress=p, graph=graph, can_edit=authoring.can_edit(cur, user, teacher=_is_teacher()))
 
 
 def _apply_form(cur: Curriculum):
     """Title, description, published and the ordered course list from the edit form."""
-    title = (request.form.get('title') or '').strip()
-    if not title:
-        raise ValueError('A curriculum needs a title.')
-    cur.title = title[:200]
-    cur.description = (request.form.get('description') or '').strip() or None
-    cur.published = request.form.get('published') == 'on'
-    picked = []
-    for cid in request.form.getlist('courses[]'):
-        course = db.session.get(Course, int(cid)) if cid.isdigit() else None
-        if course is None:
-            continue
-        pos = request.form.get(f'position_{course.id}', '')
-        picked.append((int(pos) if pos.lstrip('-').isdigit() else 10 ** 6, course.title.lower(), course))
-    wanted = [c for *_, c in sorted(picked, key=lambda t: t[:2])]
+    form = request.form
+    authoring.update_curriculum(cur, title=form.get('title', ''), description=form.get('description', ''),
+                                published=form.get('published') == 'on')
+    selected = []
+    for cid in form.getlist('courses[]'):
+        course = db.session.get(Course, int(cid)) if cid.isdecimal() else None
+        if course is not None:
+            selected.append((course, form.get(f'position_{course.id}', '')))
+    wanted = authoring.ordered_courses(selected)
     if [c.id for c in cur.courses] != [c.id for c in wanted]:
         cur.course_links = []
         db.session.flush()
@@ -182,23 +171,16 @@ def export(curriculum_id):
 
 def _objective_form(obj: LearningObjective, candidates):
     """Fields from the form into `obj`. Raises ValueError with a message for the teacher."""
-    statement = ' '.join((request.form.get('statement') or '').split())
-    if not statement:
-        raise ValueError('An objective needs a statement.')
-    obj.statement = statement
-    obj.blooms_level = normalize_blooms_level(request.form.get('blooms_level'))
-    obj.code = (request.form.get('code') or '').strip()[:50] or None
-    obj.acceptance_criteria = (request.form.get('acceptance_criteria') or '').strip() or None
-    minutes = (request.form.get('estimated_minutes') or '').strip()
-    if minutes and not minutes.isdigit():
-        raise ValueError('Minutes must be a whole number.')
-    obj.estimated_minutes = int(minutes) if minutes else None
-    if 'prerequisites_present' in request.form:
-        ids = {int(i) for i in request.form.getlist('prerequisites[]') if i.isdigit()}
-        try:
-            set_prerequisites(obj, [o for o in candidates if o.id in ids and o is not obj])
-        except PrerequisiteCycleError:
-            raise ValueError('Those prerequisites would make a circle (something would end up requiring itself).')
+    form = request.form
+    prerequisites = None
+    if 'prerequisites_present' in form:
+        ids = {int(i) for i in form.getlist('prerequisites[]') if i.isdecimal()}
+        prerequisites = [o for o in candidates if o.id in ids]
+    authoring.update_objective(
+        obj, statement=form.get('statement', ''), blooms_level=form.get('blooms_level'),
+        code=form.get('code', ''), acceptance_criteria=form.get('acceptance_criteria', ''),
+        estimated_minutes=form.get('estimated_minutes', ''), prerequisites=prerequisites,
+    )
 
 
 def _course_objectives(lesson):
@@ -276,13 +258,7 @@ def delete_objective(objective_id):
 @bp.post('/objectives/<int:objective_id>/move')
 def move_objective(objective_id):
     obj = _objective(objective_id)
-    siblings = list(obj.lesson.objectives)
-    i = siblings.index(obj)
-    j = i - 1 if request.form.get('direction') == 'up' else i + 1
-    if 0 <= j < len(siblings):
-        siblings[i], siblings[j] = siblings[j], siblings[i]
-        for n, o in enumerate(siblings, 1):
-            o.order = n
+    if authoring.move_objective(obj, request.form.get('direction')):
         db.session.commit()
     return redirect(url_for('curricula.objectives', lesson_id=obj.lesson_id) + f'#objective-{obj.id}')
 
