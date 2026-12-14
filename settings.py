@@ -67,3 +67,6 @@ OPENPROJECT_URL = os.environ.get("OPENPROJECT_URL")
 
 REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
 REDIS_PORT = int(os.environ.get("REDIS_PORT", 6379))
+
+# GET /api/mastery for other programs: "token:user@example.com,token2:other@example.com" (routes/mastery.py).
+MASTERY_API_TOKENS = os.environ.get('MASTERY_API_TOKENS', '')

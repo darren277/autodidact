@@ -57,6 +57,8 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>Name <input type="text" name="name" value="{{ deck.name }}" maxlength="200" required></label>
         <label>Description <textarea name="description" rows="2">{{ deck.description }}</textarea></label>
+        <label>Subject code <input type="text" name="subject_code" value="{{ deck.subject_code or '' }}" maxlength="50"
+               placeholder="optional: overrides the course's" title="Mastery is reported per subject code"></label>
         <button type="submit" class="btn btn-outline">Save details</button>
     </form>
 

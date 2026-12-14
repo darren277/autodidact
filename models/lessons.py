@@ -199,6 +199,8 @@ class Course(db.Model):
     term = db.Column(db.String(50))              # e.g. "Winter 2027"
     estimated_hours = db.Column(db.Integer)      # total study hours
     rationale = db.Column(db.Text)               # who it's for and why (the "business case")
+    # Optional code in any subject classification (Dewey, a personal taxonomy, ...): mastery is reported per code.
+    subject_code = db.Column(db.String(50), index=True)
 
     modules = db.relationship('Module', backref='course', lazy=True)
     prerequisites = prerequisites_relationship('Course', course_prerequisite, 'course')
@@ -220,6 +222,7 @@ class Course(db.Model):
             'code': self.code,
             'credits': self.credits,
             'term': self.term,
+            'subject_code': self.subject_code,
             'estimated_hours': self.estimated_hours,
             'rationale': self.rationale,
             'featured_image': self.featured_image,

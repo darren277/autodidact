@@ -117,6 +117,8 @@ def import_deck_data(slug: str, data: dict, owner_id: int | None = None, source:
         db.session.add(deck)
     deck.name = data.get("name") or slug.replace("_", " ").title()
     deck.description = data.get("description", "")
+    if "subject_code" in data:      # absent: keep a code set in the app
+        deck.subject_code = (str(data["subject_code"] or "").strip()[:50]) or None
     deck.kind = "pairs" if isinstance(raw, dict) else "questions"
     deck.module_id, deck.lesson_id = _resolve_attachments(data, result)
     db.session.flush()

@@ -145,6 +145,8 @@ def update_deck(slug):
     else:
         deck.name = name[:200]
         deck.description = request.form.get('description', '').strip()
+        if 'subject_code' in request.form:
+            deck.subject_code = request.form['subject_code'].strip()[:50] or None
         db.session.commit()
         flash("Saved.", 'success')
     return redirect(url_for('quiz_authoring.edit', slug=slug))
