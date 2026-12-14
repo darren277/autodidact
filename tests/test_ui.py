@@ -670,3 +670,64 @@ def test_curriculum_draft_and_sequence(app, site, lesson, request, monkeypatch):
         page.get_by_role("button", name="Save", exact=True).click()
         expect(page.locator(".curriculum-course-title")).to_have_text(["Browser course", "Advanced"])
         create.assert_called_once()
+
+
+def test_navigation_tour(site, request):
+    with signed_in(site, request) as page:
+        page.goto("/dashboard")
+        launch = page.locator("#tour-launch")
+        dialog = page.locator("#tour-dialog")
+        expect(page.locator("#tour-welcome")).to_be_visible()
+        launch.click()
+        expect(dialog).to_be_visible()
+        expect(page.locator("#tour-title")).to_be_focused()
+        expect(page.locator("#tour-highlight")).to_be_visible()
+        with page.expect_response(lambda r: r.url.endswith("/onboarding/progress")
+                                  and r.request.post_data_json["step"] == "curricula") as saved:
+            page.keyboard.press("ArrowRight")
+        assert saved.value.ok
+        page.keyboard.press("Escape")
+        expect(dialog).not_to_be_visible()
+        expect(launch).to_be_focused()
+        page.reload()
+        expect(launch).to_have_text("Resume tour")
+        launch.click()
+        expect(page.locator("#tour-count")).to_have_text("Step 2 of 3")
+        page.locator("#tour-back").click()
+        expect(page.locator("#tour-count")).to_have_text("Step 1 of 3")
+        page.locator("#tour-next").click()
+        page.locator("#tour-next").click()
+        with page.expect_response(lambda r: r.url.endswith("/onboarding/progress")
+                                  and r.request.post_data_json["status"] == "completed") as saved:
+            page.get_by_role("button", name="Finish", exact=True).click()
+        assert saved.value.ok
+        page.reload()
+        expect(launch).to_have_text("Replay tour")
+        launch.click()
+        expect(page.locator("#tour-count")).to_have_text("Step 1 of 3")
+        page.locator("#tour-pause").click()
+        expect(launch).to_have_text("Resume tour")
+        page.locator(".mode-toggle-label").click()
+        expect(page.locator("#tour-welcome")).to_contain_text("teacher mode")
+        with page.expect_response("**/onboarding/progress") as saved:
+            page.locator("#tour-dismiss").click()
+        assert saved.value.ok
+        page.reload()
+        expect(page.locator("#tour-welcome")).not_to_be_visible()
+        expect(launch).to_have_text("Replay tour")
+
+
+def test_tour_hidden_targets_and_failed_checkpoint(site, request):
+    with signed_in(site, request) as page:
+        page.set_viewport_size({"width": 720, "height": 660})
+        page.goto("/dashboard")
+        page.route("**/api/onboarding/progress", lambda route: route.abort())
+        page.locator("#tour-launch").click()
+        expect(page.locator("#tour-count")).to_have_text("Step 1 of 2")
+        page.keyboard.press("ArrowRight")
+        expect(page.locator("#tour-title")).to_have_text("Personalize your workspace")
+        page.keyboard.press("ArrowLeft")
+        expect(page.locator("#tour-count")).to_have_text("Step 1 of 2")
+        page.locator("#tour-skip").click()
+        expect(page.locator("#tour-status")).to_contain_text("could not be saved")
+        expect(page.locator("#tour-launch")).to_be_focused()
