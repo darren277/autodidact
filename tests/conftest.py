@@ -48,3 +48,12 @@ def clean_db(app):
         db.session.execute(sa.text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
         db.session.commit()
     yield
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items):
+    """Classify by the full fixture dependency graph, including indirect client fixtures."""
+    for item in items:
+        if item.get_closest_marker("ui") or item.get_closest_marker("integration"):
+            continue
+        item.add_marker(pytest.mark.integration if "app" in item.fixturenames else pytest.mark.unit)
