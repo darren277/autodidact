@@ -91,6 +91,8 @@ from routes.curricula import bp as curricula_bp  # noqa: E402
 app.register_blueprint(curricula_bp)
 from routes.generation import bp as generation_bp
 app.register_blueprint(generation_bp)
+from routes.onboarding import bp as onboarding_bp
+app.register_blueprint(onboarding_bp)
 
 #app.register_blueprint(sse, url_prefix='/stream')
 
