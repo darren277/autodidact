@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 
+{% from "magic_buttons.html" import objective_picker with context %}
 {% block title %}{{ lesson.title }} | {{ lesson.module_title }} | Educational Platform{% endblock %}
 
 {% block styles %}
@@ -257,6 +258,7 @@
                         <form class="quiz-generate" method="post"
                               action="{{ url_for('quiz_authoring.generate_for_lesson', lesson_id=lesson.id) }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            {{ objective_picker(lesson.objectives, batch=true) }}
                             <select name="count" aria-label="Number of questions">
                                 {% for n in (5, 8, 10, 15) %}<option value="{{ n }}" {{ 'selected' if n == 8 }}>{{ n }} questions</option>{% endfor %}
                             </select>
@@ -575,6 +577,7 @@
         const embeddedContent = document.getElementById('embedded-note-content');
         const embeddedTitle = document.getElementById('embedded-note-title');
         const closeBtn = document.getElementById('close-embedded-view');
+        if (!embeddedView || !embeddedContent || !embeddedTitle || !closeBtn) return;
 
         // Handle view link clicks
         viewLinks.forEach(link => {
