@@ -29,12 +29,27 @@ document.addEventListener('DOMContentLoaded', () => {
     let before;
     let lastChanges = [];
 
+    // Duration is reviewed and undone as one field. Keep the exact original inputs.
+    const durationKey = 'duration_minutes';
+    let durationEdited = false;
+    if (kind === 'lesson') {
+        for (const id of ['estimated_hours', 'estimated_minutes']) {
+            byId(id).addEventListener('input', () => durationEdited = true);
+        }
+    }
+
     function read(key) {
+        if (key === durationKey) return {hours: read('estimated_hours'), minutes: read('estimated_minutes')};
         if (!lists[key]) return form.elements.namedItem(key).value;
         return Array.from(form.querySelectorAll('[name="' + key + '[]"]'), input => input.value);
     }
 
     function write(key, value) {
+        if (key === durationKey) {
+            write('estimated_hours', value.hours);
+            write('estimated_minutes', value.minutes);
+            return;
+        }
         if (lists[key]) {
             const [listId, addId] = lists[key];
             const list = byId(listId);
@@ -56,22 +71,39 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function snapshot() {
         const values = Object.fromEntries(['title', ...labels.keys()].map(key => [key, read(key)]));
-        if (kind === 'module') {
-            values.module_order = read('module_order');
+        if (kind === 'module' || kind === 'lesson') {
+            values[kind + '_order'] = read(kind + '_order');
             values.difficulty = read('difficulty');
             values.tags = read('tags').split(',').map(tag => tag.trim()).filter(Boolean);
             values.prerequisites = selectedTitles('prerequisites');
-            values.related_modules = selectedTitles('related_modules');
+            const related = 'related_' + kind + 's';
+            values[related] = selectedTitles(related);
+        }
+        if (kind === 'module') {
             const retained = form.querySelectorAll('[name="remove_lessons[]"]:not(:checked)');
             values.lessons = [...Array.from(retained, input => input.dataset.title), ...selectedTitles('add-lessons')];
-        } else {
+        } else if (kind === 'course') {
             for (const key of ['code', 'term', 'subject_code', 'credits']) values[key] = read(key);
             values.prerequisite_courses = selectedTitles('prerequisite_courses');
         }
         return values;
     }
 
-    function filled(value) {
+    function requestValues() {
+        if (kind !== 'lesson') return before;
+        const {duration_minutes: duration, ...values} = before;
+        return {...values, estimated_hours: duration.hours, estimated_minutes: duration.minutes};
+    }
+
+    function formatValue(key, value) {
+        return key === durationKey ? (value.hours || '0') + ' h ' + (value.minutes || '0') + ' min' : value;
+    }
+
+    function filled(key, value) {
+        if (key === durationKey) {
+            const initial = !form.elements.lesson_id && !durationEdited && value.hours === '0' && value.minutes === '30';
+            return !initial && Boolean(value.hours || value.minutes);
+        }
         return Array.isArray(value) ? value.some(item => item.trim()) : Boolean(value.trim());
     }
 
@@ -102,15 +134,16 @@ document.addEventListener('DOMContentLoaded', () => {
             byId('title').focus();
             return;
         }
-        if (kind === 'module' && !read('course_id')) {
-            status.textContent = 'Select a course first.';
-            byId('course_id').focus();
-            byId('course_id').reportValidity();
+        const parent = {module: 'course', lesson: 'module'}[kind];
+        if (parent && !read(parent + '_id')) {
+            status.textContent = 'Select a ' + parent + ' first.';
+            byId(parent + '_id').focus();
+            byId(parent + '_id').reportValidity();
             return;
         }
         fields.replaceChildren();
         for (const [key, label] of labels) {
-            const exists = filled(read(key));
+            const exists = filled(key, read(key));
             const action = exists ? (lists[key] ? ' (add)' : ' (replace)') : '';
             check(fields, key, label + action, target ? target === key : !exists);
         }
@@ -131,7 +164,9 @@ document.addEventListener('DOMContentLoaded', () => {
         suggestions.replaceChildren();
         for (const key of requested) {
             const section = document.createElement('section');
-            const value = data[key];
+            const value = key === durationKey
+                ? {hours: String(Math.floor(data[key] / 60)), minutes: String(data[key] % 60)}
+                : data[key];
             const label = labels.get(key);
             if (lists[key]) {
                 const heading = document.createElement('strong');
@@ -139,19 +174,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 section.append(heading);
                 for (const entry of value || []) check(section, key, entry, true).draft = entry;
             } else {
-                const replace = filled(before[key]);
-                check(section, key, (replace ? 'Replace ' : 'Use ') + label, true).draft = String(value);
+                const replace = filled(key, before[key]);
+                check(section, key, (replace ? 'Replace ' : 'Use ') + label, true).draft = key === durationKey ? value : String(value);
                 if (replace) {
                     const details = document.createElement('details');
                     const summary = document.createElement('summary');
                     summary.textContent = 'Show current value';
                     const original = document.createElement('p');
-                    original.textContent = before[key];
+                    original.textContent = formatValue(key, before[key]);
                     details.append(summary, original);
                     section.append(details);
                 }
                 const draft = document.createElement('p');
-                draft.textContent = value;
+                draft.textContent = formatValue(key, value);
                 section.append(draft);
             }
             suggestions.append(section);
@@ -179,7 +214,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 body: JSON.stringify({
                     course_id: Number(form.elements.course_id?.value) || null,
                     module_id: Number(form.elements.module_id?.value) || undefined,
-                    fields: requested, values: before, instructions: guidance.value
+                    lesson_id: Number(form.elements.lesson_id?.value) || undefined,
+                    fields: requested, values: requestValues(), instructions: guidance.value
                 })
             });
             const data = await response.json();

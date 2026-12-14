@@ -1,3 +1,19 @@
+{% set hints = {
+    'course': 'Enter a title, then choose which syllabus fields to draft.',
+    'module': 'Enter a title and choose a course to draft module content.',
+    'lesson': 'Enter a title and choose a module to draft lesson material.'
+} %}
+{% set examples = {
+    'course': 'For example, assume basic algebra and include weekly Python exercises.',
+    'module': 'For example, build toward a short field exercise with a self-check rubric.',
+    'lesson': 'For example, start with a worked example and end with three practice problems.'
+} %}
+{% set context_labels = {
+    'course': 'course details',
+    'module': 'module details, lesson titles, course context',
+    'lesson': 'lesson material, objectives, nearby lesson titles, module and course context'
+} %}
+
 {% macro magic(field, label) %}
     {% if user.mode == 'teacher' %}
     <button type="button" class="magic-field" data-draft="{{ field }}" data-label="{{ label }}"
@@ -11,7 +27,7 @@
             <button type="button" class="magic-primary" id="draft-{{ kind }}" aria-haspopup="dialog">
                 <span aria-hidden="true">&#10022;</span> Draft {{ kind }}
             </button>
-            <span role="status" id="magic-status">{% if kind == 'module' %}Enter a title and choose a course to draft module content.{% else %}Enter a title, then choose which syllabus fields to draft.{% endif %}</span>
+            <span role="status" id="magic-status">{{ hints[kind] }}</span>
             <button type="button" class="btn-outline-small" id="magic-undo" hidden>Undo draft</button>
         </div>
         {% endif %}
@@ -25,12 +41,17 @@
             <button type="button" class="btn-outline-small" id="magic-close">Cancel</button>
         </div>
         <div id="magic-options">
-            <p>Choose what to draft. Filled fields are kept unless you select them. Lists get new items.</p>
+            <p>Choose what to draft. Filled fields are kept unless you select them.
+                {% if kind == 'lesson' %}
+                Use <strong>Save</strong> for the whole lesson.
+                {% if lesson.id %}<strong>Save lesson content</strong> saves only the three Markdown tabs.{% endif %}
+                {% else %}Lists get new items.{% endif %}
+            </p>
             <div id="magic-fields"></div>
             <label for="magic-instructions">Additional guidance (optional)</label>
             <textarea class="form-control" id="magic-instructions" maxlength="1500" rows="3"
-                      placeholder="{% if kind == 'module' %}For example, build toward a short field exercise with a self-check rubric.{% else %}For example, assume basic algebra and include weekly Python exercises.{% endif %}"></textarea>
-            <p class="magic-note">This sends {% if kind == 'module' %}module details, lesson titles, course context{% else %}course details{% endif %} and guidance to OpenAI using your API key. Charges may apply.
+                      placeholder="{{ examples[kind] }}"></textarea>
+            <p class="magic-note">This sends {{ context_labels[kind] }} and guidance to OpenAI using your API key. Charges may apply.
                 <a href="{{ url_for('settings') }}" target="_blank" rel="noopener">Settings</a></p>
         </div>
         <div id="magic-review" hidden>
