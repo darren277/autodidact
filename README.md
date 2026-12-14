@@ -146,9 +146,24 @@ want to skip, then choose **Apply selected**. **Change options** lets you revise
 your guidance and generate again. **Undo draft** reverses the last application
 for fields you have not edited since. Save the form normally to keep your changes.
 
+#### Drafting a module with AI
+
+In Teacher mode, enter a module title and select the course it belongs to.
+Choose **Draft module** or use **Draft** beside Description, Learning Outcomes,
+Overview, Resources or Assessment. Review and undo work the same way as for
+courses. Learning outcomes are offered as individual additions. Check suggested
+resources before sharing them with learners.
+
+Generation uses the current form values, including difficulty, order, tags,
+selected prerequisites, related modules and lesson titles after pending additions
+and removals. It also sends the selected course's syllabus context and up to 20
+nearby module titles and positions. Switching courses updates this context before
+you save. Uploads and lesson bodies are excluded. Only the regular form submission
+changes the module or its relationships.
+
 #### Structured generation for authoring
 
-Quiz drafts and Bloom's objective suggestions use `lib/generation/client.py`.
+Course, module and quiz drafts and Bloom's objective suggestions use `lib/generation/client.py`.
 After checking access, the route obtains the signed-in user's key and the
 configured model and reasoning effort through `routes.generation.generation_options`.
 Keep credentials, model choice, instructions and schemas on the server.
@@ -166,7 +181,7 @@ Catch `GenerationError` at the route boundary to show the user a short message.
 Each call uses `store=False`, a 90-second SDK timeout and no automatic retries.
 Prompts are limited to 32,000 characters. The shared context helpers allow
 24,000 characters of lesson material and 6,000 characters of prior examples.
-Output budgets are 2,048 tokens for objectives, 8,192 for quiz questions and 4,096 for course drafts.
+Output budgets are 2,048 tokens for objectives, 8,192 for quiz questions and 4,096 for course or module drafts.
 Use a fake Responses client in tests, as in `tests/test_generation_unit.py`.
 
 #### Docker & Kubernetes
