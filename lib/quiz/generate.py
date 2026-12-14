@@ -96,7 +96,16 @@ def clean(raw: list[dict], avoid: list[str] = ()) -> list[Question]:
     return out
 
 
-def generate_questions(lesson, count: int = DEFAULT_COUNT, *, api_key: str, model: str,
+def objective_focus(objective):
+    if objective is None:
+        return ""
+    return (f"\n\nAssess this objective in every question: {objective.statement[:800]}\n"
+            f"Bloom's level: {objective.blooms_level or 'unspecified'}. "
+            f"Acceptance criteria: {(objective.acceptance_criteria or '')[:800]}\n"
+            "Use evidence from the lesson and assess the skill at the requested level.")
+
+
+def generate_questions(lesson, count: int = DEFAULT_COUNT, *, api_key: str, model: str, objective=None,
                        reasoning_effort: str | None = None, avoid: list[str] = (),
                        client: OpenAI | None = None) -> list[Question]:
     """Ask the model for `count` new questions about `lesson`, skipping ones in `avoid`."""
@@ -106,6 +115,7 @@ def generate_questions(lesson, count: int = DEFAULT_COUNT, *, api_key: str, mode
         raise GenerationError("This lesson doesn't have enough content to write questions from yet.")
 
     prompt = f"Write {count} questions about this lesson.\n\n<lesson>\n{text}\n</lesson>"
+    prompt += objective_focus(objective)
     prompt += avoid_section("Already in this quiz (don't repeat these):", avoid)
     raw = generate_json(TASK, prompt, api_key=api_key, model=model,
                         reasoning_effort=reasoning_effort, client=client)["questions"]
