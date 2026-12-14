@@ -1,11 +1,19 @@
 {% extends "base.html" %}
 
+{% macro magic(field, label) %}
+    {% if user.mode == 'teacher' %}
+    <button type="button" class="magic-field" data-draft="{{ field }}" data-label="{{ label }}"
+            aria-label="Draft {{ label }}" aria-haspopup="dialog"><span aria-hidden="true">&#10022;</span> Draft</button>
+    {% endif %}
+{% endmacro %}
+
 {% block title %}
     {% if course.id %}Edit Course: {{ course.title or '' }}{% else %}Create New Course{% endif %} | Educational Platform
 {% endblock %}
 
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/edit.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/magic-buttons.css') }}">
 {% endblock %}
 
 {% block breadcrumb %}
@@ -25,6 +33,15 @@
             <input type="hidden" name="course_id" value="{{ course.id }}">
         {% endif %}
 
+        {% if user.mode == 'teacher' %}
+        <div class="magic-bar">
+            <button type="button" class="magic-primary" id="draft-course" aria-haspopup="dialog">
+                <span aria-hidden="true">&#10022;</span> Draft course
+            </button>
+            <span role="status" id="magic-status">Enter a title, then choose which syllabus fields to draft.</span>
+            <button type="button" class="btn-outline-small" id="magic-undo" hidden>Undo draft</button>
+        </div>
+        {% endif %}
         <div class="form-layout">
             <div class="main-column">
                 <div class="content-card">
@@ -35,13 +52,13 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="description" class="required">Description</label>
+                        <div class="magic-heading"><label for="description" class="required">Description</label> {{ magic('description', 'Description') }}</div>
                         <textarea id="description" name="description" class="form-control" rows="3"
                                   placeholder="Brief description of this course" required>{{ course.description or '' }}</textarea>
                     </div>
 
                     <div class="form-group">
-                        <label for="objectives" class="required">Course Objectives</label>
+                        <div class="magic-heading"><label for="objectives" class="required">Course Objectives</label> {{ magic('objectives', 'Course objectives') }}</div>
                         <div class="objectives-container">
                             <div id="objectives-list">
                                 {% if course.get_objectives() %}
@@ -94,13 +111,13 @@
                                    class="form-control" placeholder="e.g. Winter 2027">
                         </div>
                         <div class="form-group">
-                            <label for="estimated_hours">Study Hours</label>
+                            <div class="magic-heading"><label for="estimated_hours">Study Hours</label> {{ magic('estimated_hours', 'Study hours') }}</div>
                             <input type="number" id="estimated_hours" name="estimated_hours" min="0" step="1"
                                    value="{{ course.estimated_hours if course.estimated_hours is not none else '' }}" class="form-control">
                         </div>
                     </div>
                     <div class="form-group">
-                        <label for="rationale">Who it's for and why</label>
+                        <div class="magic-heading"><label for="rationale">Who it's for and why</label> {{ magic('rationale', 'Audience and rationale') }}</div>
                         <textarea id="rationale" name="rationale" class="form-control" rows="3"
                                   placeholder="The audience, and what taking this course should let them do">{{ course.rationale or '' }}</textarea>
                     </div>
@@ -135,11 +152,13 @@
                         </div>
 
                         <div id="tab-overview" class="tab-content active">
+                            {{ magic('overview', 'Overview') }}
                             <textarea id="overview" name="overview" class="form-control editor-textarea"
                                       rows="15" placeholder="Course overview and introduction...">{{ course.overview or '' }}</textarea>
                         </div>
 
                         <div id="tab-prerequisites" class="tab-content">
+                            {{ magic('requirements', 'Entry requirements') }}
                             <div class="prerequisites-container">
                                 <div id="prerequisites-list">
                                     {% if course.get_requirements() %}
@@ -190,9 +209,39 @@
             </div>
         </div>
     </form>
+    {% if user.mode == 'teacher' %}
+    <dialog id="magic-dialog" aria-labelledby="magic-title" data-url="{{ url_for('generation.course') }}">
+        <div class="magic-heading">
+            <h2 id="magic-title" tabindex="-1">Draft course</h2>
+            <button type="button" class="btn-outline-small" id="magic-close">Cancel</button>
+        </div>
+        <div id="magic-options">
+            <p>Choose what to draft. Filled fields are kept unless you select them. Lists get new items.</p>
+            <div id="magic-fields"></div>
+            <label for="magic-instructions">Additional guidance (optional)</label>
+            <textarea class="form-control" id="magic-instructions" maxlength="1500" rows="3"
+                      placeholder="For example, assume basic algebra and include weekly Python exercises."></textarea>
+            <p class="magic-note">This sends course details and guidance to OpenAI using your API key. Charges may apply.
+                <a href="{{ url_for('settings') }}" target="_blank" rel="noopener">Settings</a></p>
+        </div>
+        <div id="magic-review" hidden>
+            <p>Check the AI draft and select what to use. You can edit the result before saving.</p>
+            <div id="magic-suggestions"></div>
+        </div>
+        <p id="magic-message" role="status"></p>
+        <div class="magic-actions">
+            <button type="button" class="btn-outline-small" id="magic-back" hidden>Change options</button>
+            <button type="button" class="magic-primary" id="magic-generate">Generate draft</button>
+            <button type="button" class="magic-primary" id="magic-apply" hidden>Apply selected</button>
+        </div>
+    </dialog>
+    {% endif %}
 {% endblock %}
 
 {% block scripts %}
+{% if user.mode == 'teacher' %}
+<script defer src="{{ url_for('static', filename='js/magic-buttons.js') }}"></script>
+{% endif %}
 <script src="{{ url_for('static', filename='js/edit-lessons.js') }}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
