@@ -609,3 +609,64 @@ def test_objective_and_question_drafts(app, site, lesson, request, monkeypatch):
             assert DeckCard.query.one().objective_id == LearningObjective.query.one().id
         assert create.call_count == 5
         assert not errors, "\n".join(errors)
+
+
+def test_curriculum_draft_and_sequence(app, site, lesson, request, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from lib.edu.graph import add_prerequisite
+
+    with app.app_context():
+        intro = Course.query.one()
+        advanced = Course(title="Advanced", published=True)
+        db.session.add(advanced)
+        add_prerequisite(advanced, intro)
+        db.session.commit()
+        intro_id, advanced_id = intro.id, advanced.id
+
+    factory = Mock()
+    monkeypatch.setattr("lib.generation.client.OpenAI", factory)
+    monkeypatch.setattr("utils.api_key_manager.get_user_api_key", lambda sub: "mock-key")
+    create = factory.return_value.responses.create
+    create.return_value = SimpleNamespace(status="completed", output=[], output_text=json.dumps({
+        "description": "Build a browser.",
+        "courses": [{"course_id": advanced_id, "reason": "Capstone"},
+                    {"course_id": intro_id, "reason": "Foundations"}],
+    }))
+    with signed_in(site, request) as page:
+        page.goto("/curricula")
+        page.locator(".mode-toggle-label").click()
+        page.get_by_role("link", name="New curriculum").click()
+        page.get_by_label("Title", exact=True).fill("Web")
+        page.get_by_label("Include Advanced").check()
+        position = page.get_by_label("Position of Advanced")
+        position.fill("7")
+        page.locator("#draft-curriculum").click()
+        page.locator("#magic-generate").click()
+        expect(page.locator(".course-preview li").first).to_contain_text("Foundations")
+        intro_box = page.get_by_label("Include Browser course")
+        expect(intro_box).not_to_be_checked()
+        page.locator("#magic-apply").click()
+        expect(intro_box).to_be_checked()
+        expect(position).to_have_value("2")
+        summary = page.get_by_label("Description")
+        expect(summary).to_have_value("Build a browser.")
+        summary.fill("My own text")
+        page.locator("#magic-undo").click()
+        expect(summary).to_have_value("My own text")
+        expect(position).to_have_value("7")
+        expect(intro_box).not_to_be_checked()
+        page.get_by_role("button", name="Create", exact=True).click()
+        page.get_by_role("link", name="Edit curriculum").click()
+        monkeypatch.setattr("utils.api_key_manager.get_user_api_key", lambda sub: None)
+        page.locator("#sequence-courses").click()
+        expect(page.locator("#magic-message")).to_contain_text("Browser course")
+        page.locator(".course-preview").get_by_label("Browser course").check()
+        expect(page.locator("#magic-message")).to_be_empty()
+        page.locator("#magic-apply").click()
+        expect(position).to_have_value("2")
+        page.get_by_role("button", name="Save", exact=True).click()
+        expect(page.locator(".curriculum-course-title")).to_have_text(["Browser course", "Advanced"])
+        create.assert_called_once()

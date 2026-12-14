@@ -293,3 +293,19 @@ def test_suggestion_request_uses_current_user_and_only_previews(app, client, wor
     assert response.status_code == 400 and b"stopped early" in response.data
     with app.app_context():
         assert LearningObjective.query.filter_by(lesson_id=world.l1).count() == 0
+
+
+def test_curriculum_sequence_access_and_preview(app, client, world, monkeypatch):
+    url = "/api/generation/curriculum"
+    body = {"action": "sequence", "curriculum_id": world.cur, "selected": [{"id": world.methods}]}
+    assert client.post(url, json=body).status_code == 403
+    _teacher(client)
+    monkeypatch.setattr("utils.api_key_manager.get_user_api_key", lambda sub: None)
+    assert client.post(url, json={**body, "curriculum_id": world.hidden}).status_code == 404
+    assert client.post(url, json={**body, "selected": [{"id": True}]}).status_code == 400
+    assert client.post(url, json={**body, "action": "draft"}).status_code == 400
+    preview = client.post(url, json=body).get_json()["suggestions"]["courses"]
+    assert [c["id"] for c in preview if c["selected"]] == [world.methods]
+    assert {c["id"] for c in preview[:-1]} == {world.stats, world.intro}
+    with app.app_context():
+        assert [c.id for c in db.session.get(Curriculum, world.cur).courses] == [world.intro, world.methods]
