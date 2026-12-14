@@ -1,8 +1,15 @@
 {% extends "base.html" %}
 
+{% from "magic_buttons.html" import magic, draft_bar, draft_dialog with context %}
+
 {% block title %}{{ 'Edit ' + curriculum.title if curriculum.id else 'New curriculum' }} | Curricula | Educational Platform{% endblock %}
 
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/curriculum-draft.js') }}"></script>
+{% endblock %}
+
 {% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/magic-buttons.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/curricula.css') }}">
 {% endblock %}
 
@@ -16,15 +23,26 @@
 
 {% block content %}
 <div class="curricula-page">
-    <form method="post" class="curriculum-form"
+    <form method="post" class="curriculum-form" data-id="{{ curriculum.id or '' }}"
           action="{{ url_for('curricula.edit', curriculum_id=curriculum.id) if curriculum.id else url_for('curricula.create') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {{ draft_bar('curriculum') }}
         <label>Title <input type="text" name="title" value="{{ curriculum.title or '' }}" maxlength="200" required class="form-control"></label>
-        <label>Description <textarea name="description" rows="3" class="form-control">{{ curriculum.description or '' }}</textarea></label>
+        <div class="magic-heading">
+            <label for="curriculum-description">Description</label>
+            {{ magic('description', 'summary') }}
+        </div>
+        <textarea id="curriculum-description" name="description" rows="3" class="form-control">{{ curriculum.description or '' }}</textarea>
         <label class="inline"><input type="checkbox" name="published" {% if curriculum.published %}checked{% endif %}>
             Published (everyone can see it; otherwise only you)</label>
 
-        <h2>Courses</h2>
+        <div class="magic-heading">
+            <h2>Courses</h2>
+            {% if courses %}
+            <button type="button" class="magic-field" data-draft="courses" aria-haspopup="dialog">&#10022; Suggest courses</button>
+            <button type="button" class="btn-outline-small" id="sequence-courses" aria-haspopup="dialog">Order by prerequisites</button>
+            {% endif %}
+        </div>
         <p class="curricula-meta">Tick the courses in this curriculum and number them in the order to take them.
             Prerequisites between courses are set on each course's own form.</p>
         <table class="curriculum-course-picker">
@@ -57,4 +75,5 @@
     </form>
     {% endif %}
 </div>
+{{ draft_dialog('curriculum') }}
 {% endblock %}

@@ -1,9 +1,11 @@
 {% set hints = {
+    'curriculum': 'Enter a title for AI suggestions, or order selected courses without AI.',
     'course': 'Enter a title, then choose which syllabus fields to draft.',
     'module': 'Enter a title and choose a course to draft module content.',
     'lesson': 'Enter a title and choose a module to draft lesson material.'
 } %}
 {% set examples = {
+    'curriculum': 'For example, build a three-course pathway for beginners.',
     'objective': 'For example, focus on applying the concept in a new situation.',
     'question': 'For example, use a short scenario and target a common misconception.',
     'course': 'For example, assume basic algebra and include weekly Python exercises.',
@@ -11,6 +13,7 @@
     'lesson': 'For example, start with a worked example and end with three practice problems.'
 } %}
 {% set context_labels = {
+    'curriculum': 'curriculum text, selection and course details (the full catalog for recommendations)',
     'objective': 'lesson material, the objective and Bloom’s level',
     'question': 'lesson material, objective, existing questions and this card',
     'course': 'course details',
@@ -47,6 +50,8 @@
         <div id="magic-options">
             {% if kind == 'question' %}
             <p id="draft-description"></p>
+            {% elif kind == 'curriculum' %}
+            <p>Choose what to draft. Your selected courses stay in the curriculum. Review additions and their order before applying.</p>
             {% elif kind == 'objective' %}
             <p>Choose what to draft at the selected Bloom’s level. Review each suggestion before applying it.</p>
             {% else %}
@@ -65,7 +70,7 @@
                 <a href="{{ url_for('settings') }}" target="_blank" rel="noopener">Settings</a></p>
         </div>
         <div id="magic-review" hidden>
-            <p>Check the AI draft{% if kind != 'question' %} and select what to use{% endif %}. You can edit the result before saving.</p>
+            <p>Check the {% if kind != "curriculum" %}AI {% endif %}draft{% if kind != 'question' %} and select what to use{% endif %}. You can edit the result before saving.</p>
             <div id="magic-suggestions"></div>
         </div>
         <p id="magic-message" role="status"></p>

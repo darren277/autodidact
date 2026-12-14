@@ -69,3 +69,8 @@
 #magic-dialog .btn-outline-small { border: 1px solid #adb9ca; background: white; color: #263852; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
 #magic-dialog h2 { font-size: 1.2rem; }
 .suggestion input[name=statement] { min-width: 0; flex: 1; padding: 7px; }
+
+.course-preview { padding-left: 2rem; }
+.course-preview li { margin: 12px 0; }
+.course-preview li.excluded { list-style: none; }
+.course-preview .magic-note { margin-left: 1.5rem; }
