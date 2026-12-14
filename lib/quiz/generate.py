@@ -125,7 +125,7 @@ def generate_questions(lesson, count: int = DEFAULT_COUNT, *, api_key: str, mode
     return questions
 
 
-def add_to_deck(deck, questions: list[Question]) -> int:
+def add_to_deck(deck, questions: list[Question], *, objective_id=None) -> int:
     """Append questions to a deck as question cards; returns how many were added."""
     existing = {c.front_key for c in deck.cards}
     position = max((c.position for c in deck.cards), default=-1)
@@ -137,6 +137,7 @@ def add_to_deck(deck, questions: list[Question]) -> int:
         existing.add(key)
         position += 1
         db.session.add(DeckCard(deck_id=deck.id, position=position, front=q.question, front_key=key,
+                                objective_id=objective_id,
                                 back="", choices=q.choices, correct=q.correct, explanation=q.explanation))
         added += 1
     return added
