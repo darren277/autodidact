@@ -7,19 +7,15 @@ checked again here, because a draft full of broken cards is worse than a short o
 """
 from __future__ import annotations
 
-import json
-import logging
-
 from openai import OpenAI
 
 from database import db
+from lib.generation.client import GenerationError, GenerationTask, generate_json
+from lib.generation.context import avoid_section, lesson_text, module_material
 from lib.quiz.authoring import LETTERS, Question
 from models.quiz import DeckCard, front_key
 
-logger = logging.getLogger(__name__)
-
 MIN_COUNT, MAX_COUNT, DEFAULT_COUNT = 3, 15, 8
-MAX_LESSON_CHARS = 24_000  # plenty for a lesson; keeps one request small
 
 INSTRUCTIONS = """\
 You write multiple-choice quiz questions that check whether a student understood a lesson.
@@ -67,42 +63,7 @@ SCHEMA = {
 }
 
 
-class GenerationError(Exception):
-    """Generation failed; the message is safe to show the teacher."""
-
-
-def lesson_text(lesson) -> str:
-    """The parts of a lesson worth writing questions about, as plain text."""
-    parts = [f"Lesson: {lesson.title}"]
-    module = getattr(lesson, "module", None)
-    if module is not None and module.title:
-        parts.append(f"Module: {module.title}")
-    from lib.edu.taxonomy import objective_lines
-    objectives = objective_lines(lesson)
-    if objectives:
-        parts.append("Learning objectives:\n" + "\n".join(f"- {o}" for o in objectives))
-    for label, value in (("Overview", lesson.overview), ("Content", lesson.content),
-                         ("Examples", lesson.examples), ("Exercises", lesson.exercises)):
-        if value and value.strip():
-            parts.append(f"{label}:\n{value.strip()}")
-    text = "\n\n".join(parts)
-    return text[:MAX_LESSON_CHARS]
-
-
-def module_material(module, brief: str | None = None):
-    """A whole module, shaped like a lesson for `generate_questions` (for module-level quizzes
-    such as exams): every lesson's overview and content, and every lesson's objectives.
-    `brief` (e.g. the exam's description) goes first, as the overview."""
-    from types import SimpleNamespace
-    lessons = sorted(module.lessons, key=lambda l: (l.order or 0, l.id))
-    sections = []
-    for lesson in lessons:
-        body = "\n\n".join(v.strip() for v in (lesson.overview, lesson.content) if v and v.strip())
-        sections.append(f"### {lesson.title}\n{body}" if body else f"### {lesson.title}")
-    return SimpleNamespace(
-        title=f"{module.title} (the whole module)", module=None, overview=brief or module.overview,
-        content="\n\n".join(sections), examples=None, exercises=None,
-        objectives=[o for lesson in lessons for o in lesson.objectives])
+TASK = GenerationTask("quiz_questions", INSTRUCTIONS, SCHEMA, max_output_tokens=8192)
 
 
 def clean(raw: list[dict], avoid: list[str] = ()) -> list[Question]:
@@ -110,11 +71,13 @@ def clean(raw: list[dict], avoid: list[str] = ()) -> list[Question]:
     seen = {front_key(q) for q in avoid}
     out = []
     for item in raw:
+        if not isinstance(item, dict) or not isinstance(item.get("correct"), list):
+            continue
         try:
-            q = " ".join(str(item["question"]).split())
-            choices = {k: " ".join(str(item["choices"][k]).split()) for k in LETTERS}
-            correct = sorted({str(c).strip().upper() for c in item["correct"]})
-            explanation = " ".join(str(item.get("explanation", "")).split())
+            q = " ".join(item["question"].split())
+            choices = {k: " ".join(item["choices"][k].split()) for k in LETTERS}
+            correct = sorted({c.strip().upper() for c in item["correct"]})
+            explanation = " ".join(item["explanation"].split())
         except (KeyError, TypeError, AttributeError):
             continue
         if not q or not all(choices.values()) or not correct:
@@ -133,30 +96,6 @@ def clean(raw: list[dict], avoid: list[str] = ()) -> list[Question]:
     return out
 
 
-def _call_model(client: OpenAI, *, model: str, reasoning_effort: str | None, prompt: str) -> list[dict]:
-    kwargs = dict(
-        model=model,
-        instructions=INSTRUCTIONS,
-        input=prompt,
-        store=False,
-        text={"format": {"type": "json_schema", "name": "quiz_questions", "schema": SCHEMA, "strict": True}},
-    )
-    if reasoning_effort:
-        kwargs["reasoning"] = {"effort": reasoning_effort}
-    response = client.responses.create(**kwargs)
-    if getattr(response, "status", "completed") != "completed":
-        reason = getattr(getattr(response, "incomplete_details", None), "reason", None)
-        raise GenerationError(f"The model stopped early ({reason or response.status}). Try fewer questions.")
-    for item in response.output:  # a refusal comes back as content, not as an error
-        for part in getattr(item, "content", None) or ():
-            if getattr(part, "type", "") == "refusal":
-                raise GenerationError("The model declined to write questions for this lesson.")
-    try:
-        return json.loads(response.output_text)["questions"]
-    except (ValueError, KeyError, TypeError) as e:
-        raise GenerationError("The model's reply wasn't valid quiz JSON. Try again.") from e
-
-
 def generate_questions(lesson, count: int = DEFAULT_COUNT, *, api_key: str, model: str,
                        reasoning_effort: str | None = None, avoid: list[str] = (),
                        client: OpenAI | None = None) -> list[Question]:
@@ -167,23 +106,9 @@ def generate_questions(lesson, count: int = DEFAULT_COUNT, *, api_key: str, mode
         raise GenerationError("This lesson doesn't have enough content to write questions from yet.")
 
     prompt = f"Write {count} questions about this lesson.\n\n<lesson>\n{text}\n</lesson>"
-    if avoid:
-        prompt += "\n\nAlready in this quiz (don't repeat these):\n" + "\n".join(f"- {q}" for q in avoid)
-
-    client = client or OpenAI(api_key=api_key)
-    try:
-        raw = _call_model(client, model=model, reasoning_effort=reasoning_effort, prompt=prompt)
-    except GenerationError:
-        raise
-    except Exception as e:  # network, auth, rate limits: log the details, show a short reason
-        logger.warning("Quiz generation failed: %s", e)
-        status = getattr(e, "status_code", None)
-        if status == 401:
-            raise GenerationError("OpenAI rejected the API key. Check it in Settings.") from e
-        if status == 429:
-            raise GenerationError("OpenAI rate limit or quota reached. Try again shortly.") from e
-        raise GenerationError("The request to OpenAI failed. Try again.") from e
-
+    prompt += avoid_section("Already in this quiz (don't repeat these):", avoid)
+    raw = generate_json(TASK, prompt, api_key=api_key, model=model,
+                        reasoning_effort=reasoning_effort, client=client)["questions"]
     questions = clean(raw, avoid)[:count]
     if not questions:
         raise GenerationError("The model didn't return any usable questions. Try again.")

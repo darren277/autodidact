@@ -24,10 +24,10 @@ from sqlalchemy import func
 from database import db
 from lib.quiz import generate
 from lib.quiz.authoring import LETTERS, can_edit, edited_question, publish_draft, update_details
-from lib.quiz.generate import GenerationError
+from lib.generation.client import GenerationError
 from models.quiz import Deck, DeckCard, QuizAnswer, front_key
 from models.user import User
-from settings import ASSISTANT_REASONING_EFFORT, GPT_MODEL_ID
+from routes.generation import generation_options
 
 bp = Blueprint('quiz_authoring', __name__)
 
@@ -50,17 +50,8 @@ def _editable_deck(slug) -> tuple[Deck, User]:
     return deck, user
 
 
-def _api_key(user) -> str | None:
-    from utils.api_key_manager import get_user_api_key
-    return get_user_api_key(user.sub)
-
-
 def _generate(lesson, count, user, avoid=()):
-    key = _api_key(user)
-    if not key:
-        raise GenerationError("Add your OpenAI API key in Settings to generate questions.")
-    return generate.generate_questions(lesson, count, api_key=key, model=GPT_MODEL_ID,
-                                       reasoning_effort=ASSISTANT_REASONING_EFFORT, avoid=list(avoid))
+    return generate.generate_questions(lesson, count, avoid=list(avoid), **generation_options(user))
 
 
 def _count():
