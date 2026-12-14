@@ -362,3 +362,77 @@ def test_course_draft_review_and_undo(app, site, request, monkeypatch):
         expect(page.locator('[name="objectives[]"]')).to_have_count(2)
         assert create.call_count == 6
         assert not errors
+
+
+def test_module_draft_create_edit_and_undo(app, site, request, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    with app.app_context():
+        db.session.add_all([Course(title="Ecology", objectives='["Compare ecosystems"]'),
+                            Course(title="Geography")])
+        db.session.commit()
+    monkeypatch.setattr("utils.api_key_manager.get_user_api_key", lambda sub: "mock-key")
+    factory = Mock()
+    monkeypatch.setattr("lib.generation.client.OpenAI", factory)
+    create = factory.return_value.responses.create
+    create.return_value = SimpleNamespace(status="completed", output=[], output_text=json.dumps({
+        "description": "Study marshes", "learning_outcomes": ["Map a marsh", "Measure water depth"],
+        "overview": "## Marshes", "resources": "**Field guide**", "assessment": "Draw a map",
+    }))
+    with signed_in(site, request) as page:
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto("/create_module")
+        expect(page.locator("#draft-module")).to_have_count(0)
+        page.locator(".mode-toggle-label").click()
+        expect(page.locator(".mode-toggle-label")).to_have_attribute("data-mode", "teacher")
+        page.goto("/create_module")
+        page.fill("#title", "Wetlands")
+        page.click("#draft-module")
+        expect(page.locator("#course_id")).to_be_focused()
+        page.select_option("#course_id", label="Ecology")
+        page.fill("#tags", "fieldwork, water")
+        page.click("#draft-module")
+        page.fill("#magic-instructions", "Include a field trip")
+        page.click("#magic-generate")
+        expect(page.locator("#magic-review")).to_be_visible()
+        prompt = json.loads(create.call_args.kwargs["input"])
+        assert prompt["course"]["objectives"] == ["Compare ecosystems"]
+        assert prompt["module"]["tags"] == ["fieldwork", "water"]
+        assert prompt["author_guidance"] == "Include a field trip"
+        page.get_by_label("Measure water depth").uncheck()
+        page.click("#magic-apply")
+        outcomes = page.locator('[name="learning_outcomes[]"]')
+        expect(outcomes).to_have_value("Map a marsh")
+        expect(page.locator("#assessment")).to_have_value("Draw a map")
+        with app.app_context():
+            assert Module.query.count() == 0
+        page.click(".save-btn")
+        page.wait_for_url("**/list_modules")
+        page.locator(".lesson-title").first.click()
+        expect(page.locator("#resources")).to_have_value("**Field guide**")
+        page.select_option("#course_id", label="Geography")
+        create.return_value.output_text = json.dumps({"learning_outcomes": ["map a MARSH", "Plot contours"]})
+        page.click('[data-draft="learning_outcomes"]')
+        page.click("#magic-generate")
+        expect(page.locator("#magic-suggestions input")).to_have_count(1)
+        assert json.loads(create.call_args.kwargs["input"])["course"]["title"] == "Geography"
+        page.click("#magic-apply")
+        expect(outcomes.last).to_have_value("Plot contours")
+        page.click("#magic-undo")
+        expect(outcomes).to_have_value("Map a marsh")
+        page.click('[data-tab="assessment"]')
+        create.return_value.output_text = json.dumps({"assessment": "Compare two maps"})
+        page.click('[data-draft="assessment"]')
+        page.click("#magic-generate")
+        page.click("#magic-apply")
+        expect(page.locator("#assessment")).to_have_value("Compare two maps")
+        page.fill("#assessment", "Keep my manual change")
+        page.click("#magic-undo")
+        expect(page.locator("#assessment")).to_have_value("Keep my manual change")
+        page.reload()
+        expect(page.locator("#assessment")).to_have_value("Draw a map")
+        expect(page.locator("#course_id option:checked")).to_have_text("Ecology")
+        assert create.call_count == 3 and not errors
