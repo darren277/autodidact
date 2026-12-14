@@ -2,7 +2,7 @@
 import json
 
 from lib.generation.client import GenerationError, GenerationTask, generate_json
-from lib.generation.forms import bounded_text, clean_suggestions, form_context
+from lib.generation.forms import bounded_text, clean_suggestions, form_context, level_and_order
 
 TEXT_LIMITS = {"description": 1500, "overview": 10000, "resources": 6000, "assessment": 6000}
 LIST_LIMITS = {"learning_outcomes": 8}
@@ -50,16 +50,10 @@ def draft_module(fields, values, instructions="", *, course, module_id=None, **o
     task = TASK.for_fields(fields)
     context = form_context("module", values, TEXT_LIMITS, ("difficulty", "module_order"),
                            ("learning_outcomes", "prerequisites", "related_modules", "lessons", "tags"))
-    if context["difficulty"] not in ("beginner", "intermediate", "advanced"):
-        raise GenerationError("Select a difficulty level.")
-    order = context["module_order"] or "1"
-    if not order.isdecimal() or not 1 <= int(order) <= 2147483647:
-        raise GenerationError("Enter a positive module order.")
-    position = int(order)
-    context["module_order"] = position
+    level_and_order("module", context)
     prompt = json.dumps({
         "requested_fields": task.schema["required"],
         "author_guidance": bounded_text(instructions, 1500),
-        "course": course_context(course, module_id, position), "module": context,
+        "course": course_context(course, module_id, context["module_order"]), "module": context,
     }, ensure_ascii=False)
     return clean_suggestions(generate_json(task, prompt, **options), context, TEXT_LIMITS, LIST_LIMITS)
