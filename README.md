@@ -130,6 +130,21 @@ picker, or change its module directly in the lesson editor. Detaching preserves
 the lesson and its progress. A module must be empty before it can be deleted
 through the editor.
 
+#### Planning a curriculum
+
+In Teacher mode, enter a title and choose **Draft curriculum** to draft an
+overview or recommend a sequence of existing courses. **Generate draft** sends
+the current curriculum text, guidance, selections and course details to OpenAI
+using your Settings key. Recommendations use the catalog, including unpublished
+courses. Overview-only requests include just the selected courses as context.
+
+**Order by prerequisites** works without AI or an API key. Both workflows keep
+your selected courses and put prerequisites first. Review the numbered sequence,
+choose any additions and check which prerequisites would remain outside the
+curriculum. **Apply selected** updates the form. You can undo the draft or
+adjust positions manually before **Create** or **Save**. These tools leave course
+records, prerequisite links and publication settings unchanged.
+
 #### Drafting a course with AI
 
 In Teacher mode, enter a course title and choose **Draft course**, or use **Draft**
@@ -196,7 +211,7 @@ individual question replacement, distractors and explanations.
 
 #### Structured generation for authoring
 
-Course, module, lesson and quiz drafts and Bloom's objective suggestions use `lib/generation/client.py`.
+Curriculum, course, module, lesson and quiz drafts and Bloom's objective suggestions use `lib/generation/client.py`.
 After checking access, the route obtains the signed-in user's key and the
 configured model and reasoning effort through `routes.generation.generation_options`.
 Keep credentials, model choice, instructions and schemas on the server.
@@ -216,7 +231,7 @@ Prompts are limited to 32,000 characters. The shared context helpers allow
 24,000 characters of lesson material and 6,000 characters of prior examples.
 Output budgets are 2,048 tokens for objectives and single-question replacements,
 1,536 for distractors or explanations, 8,192 for lesson drafts or quiz batches,
-and 4,096 for course or module drafts.
+and 4,096 for curriculum, course or module drafts.
 Use a fake Responses client in tests, as in `tests/test_generation_unit.py`.
 
 #### Docker & Kubernetes
