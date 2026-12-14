@@ -34,7 +34,7 @@
                    title="Download this course as a curriculum bundle (JSON) to share or re-import">
                     Download as bundle
                 </a>
-                <a href="{{ url_for('create_module') }}" class="btn btn-primary">
+                <a href="{{ url_for('create_module', course_id=course.id) }}" class="btn btn-primary">
                     <i class="icon-plus"></i> Add Module
                 </a>
             </div>
@@ -53,7 +53,7 @@
             <div class="content-section">
                 <h3>Overview</h3>
                 <div class="overview-content">
-                    {{ course.overview|safe }}
+                    {{ overview_html|safe }}
                 </div>
             </div>
         {% endif %}
@@ -107,14 +107,14 @@
     <div class="modules-section">
         <div class="section-header">
             <h2>Modules ({{ course.modules|length }})</h2>
-            <a href="{{ url_for('create_module') }}" class="btn btn-primary">
+            <a href="{{ url_for('create_module', course_id=course.id) }}" class="btn btn-primary">
                 <i class="icon-plus"></i> Add Module
             </a>
         </div>
 
         {% if course.modules %}
             <div class="modules-grid">
-                {% for module in course.modules %}
+                {% for module in ordered_modules %}
                     <div class="module-card">
                         <div class="module-header">
                             <h3 class="module-title">{{ module.title }}</h3>
@@ -162,7 +162,7 @@
                 </div>
                 <h3>No Modules Yet</h3>
                 <p>This course doesn't have any modules yet. Start building your course content.</p>
-                <a href="{{ url_for('create_module') }}" class="btn btn-primary">Add Your First Module</a>
+                <a href="{{ url_for('create_module', course_id=course.id) }}" class="btn btn-primary">Add Your First Module</a>
             </div>
         {% endif %}
     </div>

@@ -32,7 +32,9 @@
                                 {{ 'Published' if module.published else 'Draft' }}
                             </div>
                             <div class="module-course">
-                                Course: <a href="#">{{ module.course.title if module.course else 'No course assigned' }}</a>
+                                {% if module.course %}
+                                <a href="{{ url_for('view_course', course_id=module.course.id) }}">{{ module.course.title }}</a>
+                                {% else %}No course assigned{% endif %}
                             </div>
                             <div class="module-order">Order: {{ module.order|default(1) }}</div>
                         </div>
@@ -54,7 +56,9 @@
                             </div>
                         </div>
                         <div class="module-actions">
-                            <a href="{{ module_download_materials_link }}" class="btn-outline">Download Materials</a>
+                            {% if module.get_attachments() or module.resources %}
+                            <a href="#module-materials" class="btn-outline">Materials</a>
+                            {% endif %}
                             <a href="{{ module_take_quiz_link }}" class="btn">Take Quiz</a>
                         </div>
                     {% endif %}
@@ -64,11 +68,7 @@
             <!-- Module Description -->
             <div class="content-card">
                 <h2>Description</h2>
-                {% if user and user.mode == 'teacher' %}
-                    <p class="module-description">{{ module.description }}</p>
-                {% else %}
-                    <div class="module-description">{{ module_description|safe }}</div>
-                {% endif %}
+                <p class="module-description">{{ module.description or '' }}</p>
             </div>
 
             <!-- Learning Outcomes (Teacher View Only) -->
@@ -98,21 +98,21 @@
                     <div id="tab-overview" class="tab-content active">
                         <h3>Overview</h3>
                         <div class="content-body markdown-content">
-                            {{ module.overview|safe if module.overview else '<p>No overview provided.</p>' }}
+                            {{ module_content.overview|safe if module_content.overview else 'No overview provided.' }}
                         </div>
                     </div>
 
                     <div id="tab-resources" class="tab-content">
                         <h3>Resources</h3>
                         <div class="content-body markdown-content">
-                            {{ module.resources|safe if module.resources else '<p>No resources provided.</p>' }}
+                            {{ module_content.resources|safe if module_content.resources else 'No resources provided.' }}
                         </div>
                     </div>
 
                     <div id="tab-assessment" class="tab-content">
                         <h3>Assessment</h3>
                         <div class="content-body markdown-content">
-                            {{ module.assessment|safe if module.assessment else '<p>No assessment criteria provided.</p>' }}
+                            {{ module_content.assessment|safe if module_content.assessment else 'No assessment criteria provided.' }}
                         </div>
                     </div>
                 </div>
@@ -189,7 +189,7 @@
             </div>
 
             <!-- Media & Attachments (Teacher View Only) -->
-            {% if user and user.mode == 'teacher' and (module.featured_image or module.attachments) %}
+            {% if user and user.mode == 'teacher' and (module.featured_image or module.get_attachments()) %}
             <div class="content-card">
                 <h2>Media & Attachments</h2>
                 
@@ -202,11 +202,11 @@
                 </div>
                 {% endif %}
 
-                {% if module.attachments %}
+                {% if module.get_attachments() %}
                 <div class="media-section">
-                    <h3>Attachments ({{ module.attachments|length }})</h3>
+                    <h3>Attachments ({{ module.get_attachments()|length }})</h3>
                     <div class="attachments-list">
-                        {% for attachment in module.attachments %}
+                        {% for attachment in module.get_attachments() %}
                             <div class="attachment-item">
                                 <div class="attachment-icon">
                                     <i class="icon-file"></i>
@@ -228,22 +228,13 @@
             </div>
             {% endif %}
 
-            <!-- Additional Resources (Student View Only) -->
-            {% if not user or user.mode != 'teacher' %}
-            <div class="content-card">
+            {% if user.mode != 'teacher' and (module.resources or module.get_attachments()) %}
+            <div class="content-card" id="module-materials">
                 <h2>Additional Resources</h2>
-                <ul class="resource-list">
-                    {% for resource in resources %}
-                        <li>
-                            <div class="resource-icon">{{ resource.icon }}</div>
-                            <div class="resource-details">
-                                <h4>{{ resource.title }}</h4>
-                                <p>{{ resource.description }}</p>
-                            </div>
-                            <a href="{{ resource.link }}" class="resource-link">{{ resource.action }}</a>
-                        </li>
-                    {% endfor %}
-                </ul>
+                {{ module_content.resources|safe }}
+                {% for attachment in module.get_attachments() %}
+                <p><a href="{{ attachment.url }}" download>{{ attachment.name }}</a></p>
+                {% endfor %}
             </div>
             {% endif %}
         </div>

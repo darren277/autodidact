@@ -38,9 +38,13 @@
     {% endif %}
     <div class="lesson-container{% if preview %} is-preview{% endif %}">
         <div class="lesson-main">
+            {% if lesson.featured_image %}
+            <img src="{{ lesson.featured_image }}" alt="" style="max-width:100%">
+            {% endif %}
             <div class="lesson-header">
                 <div class="lesson-title-section">
                     <h1 class="lesson-title">{{ lesson.title }}</h1>
+                    {% if lesson.overview %}<p>{{ lesson.overview }}</p>{% endif %}
                     
                     {% if user and user.mode == 'teacher' %}
                         <div class="teacher-actions">
