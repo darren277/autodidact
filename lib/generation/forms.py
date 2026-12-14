@@ -53,7 +53,7 @@ def clean_suggestions(data, context, text_limits, list_limits):
                     seen.add(item.casefold())
             if items:
                 result[key] = items
-        elif key == "estimated_hours":
+        elif key in ("estimated_hours", "duration_minutes"):
             if not 1 <= value <= 2147483647:
                 raise GenerationError(invalid)
             result[key] = value
