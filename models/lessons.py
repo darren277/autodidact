@@ -10,6 +10,7 @@ from models.curriculum import (course_prerequisite, lesson_prerequisite, module_
                                prerequisites_relationship)
 
 class Lesson(db.Model):
+    instructor_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(100))
     content = db.Column(db.Text)
@@ -181,6 +182,7 @@ class Module(db.Model):
 
 
 class Course(db.Model):
+    instructor_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(100))
     description = db.Column(db.Text)

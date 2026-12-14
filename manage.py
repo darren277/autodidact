@@ -101,6 +101,29 @@ def _owner_id(email):
     return user.id
 
 
+def assign_instructor(args):
+    """A lesson assignment takes precedence over the course default."""
+    import argparse
+    parser = argparse.ArgumentParser(prog="manage.py assign_instructor")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--course", type=int)
+    target.add_argument("--lesson", type=int)
+    choice = parser.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--email")
+    choice.add_argument("--clear", action="store_true")
+    opts = parser.parse_args(args)
+    model, key = (Course, opts.course) if opts.course is not None else (Lesson, opts.lesson)
+    with app.app_context():
+        item = db.session.get(model, key)
+        if item is None:
+            parser.error(f"{model.__name__} {key} not found")
+        if not opts.clear and not opts.email.strip():
+            parser.error("Email required")
+        item.instructor_id = None if opts.clear else _owner_id(opts.email)
+        db.session.commit()
+        print(f"{model.__name__} {key} instructor assignment: {opts.email or 'cleared'}")
+
+
 def import_curriculum(args):
     """Import a curriculum bundle (JSON). See lib/edu/bundle.py and docs/CURRICULA.md."""
     import argparse
@@ -519,6 +542,7 @@ if __name__ == '__main__':
     
     if len(sys.argv) < 2:
         print("Usage: python manage.py <command>")
+        print("  assign_instructor (--course ID | --lesson ID) (--email EMAIL | --clear)")
         print("Commands:")
         print("  upgrade_db - Apply schema migrations (create_tables is an alias)")
         print("  import_decks [folder] - Import quiz decks from JSON files (default: decks/)")
@@ -537,6 +561,8 @@ if __name__ == '__main__':
         create_database()
     elif command in ('upgrade_db', 'create_tables', 'create_chat_tables'):
         upgrade_db()
+    elif command == 'assign_instructor':
+        assign_instructor(sys.argv[2:])
     elif command == 'import_decks':
         import_decks(sys.argv[2] if len(sys.argv) > 2 else None)
     elif command == 'import_curriculum':
