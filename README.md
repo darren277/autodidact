@@ -181,6 +181,19 @@ separately in the objective editor.
 On an existing lesson, **Save lesson content** saves only Main Content, Examples
 and Exercises. Undo changes the editor, so save again to persist a reversal.
 
+#### Drafting objectives and revising quiz questions
+
+In the lesson's objective editor, select a revised Bloom's level and use
+**Draft objective** on a new or existing objective. Choose the statement,
+acceptance criteria or estimated minutes. The draft uses the current form and
+saved lesson text. Review each suggestion, apply it and save that objective
+before editing another. The existing batch suggestion form also lets you edit
+a suggested statement before adding it.
+
+Choose an objective when generating a quiz to link the new questions to it.
+The [quiz editor guide](docs/QUIZZES.md#generated-quizzes-teacher-mode) covers
+individual question replacement, distractors and explanations.
+
 #### Structured generation for authoring
 
 Course, module, lesson and quiz drafts and Bloom's objective suggestions use `lib/generation/client.py`.
@@ -201,7 +214,9 @@ Catch `GenerationError` at the route boundary to show the user a short message.
 Each call uses `store=False`, a 90-second SDK timeout and no automatic retries.
 Prompts are limited to 32,000 characters. The shared context helpers allow
 24,000 characters of lesson material and 6,000 characters of prior examples.
-Output budgets are 2,048 tokens for objectives, 8,192 for lesson drafts or quiz questions and 4,096 for course or module drafts.
+Output budgets are 2,048 tokens for objectives and single-question replacements,
+1,536 for distractors or explanations, 8,192 for lesson drafts or quiz batches,
+and 4,096 for course or module drafts.
 Use a fake Responses client in tests, as in `tests/test_generation_unit.py`.
 
 #### Docker & Kubernetes

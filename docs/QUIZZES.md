@@ -63,7 +63,24 @@ lets the teacher:
 - generate more (the model is shown the existing questions so it doesn't repeat them);
 - **Publish**, which makes the deck shared with everyone, or delete the draft.
 
-Teachers can keep editing a published generated deck. Decks imported from `decks/*.json`
+Choose **Focus on an objective** when generating a draft or adding questions.
+A focused batch uses that objective's lesson, Bloom's level and acceptance
+criteria. Each new card links to the selected objective. Without a focus, the
+batch covers the lesson or module and cards start unlinked. Review the
+**Assesses** selection on each question. Save a link, change it or clear it
+to control which objective receives mastery evidence from reviews.
+
+The question editor uses the current form, including unsaved edits, for three
+optional AI actions. **Replace question** drafts a complete item with its key.
+**Draft distractors** changes only unchecked choices. Check that the existing
+explanation still fits, or use **Draft explanation** to revise it separately.
+Preview and apply a draft, then save that question before moving on. Undo works
+until navigating away and preserves newer edits. Saving a replacement with a
+new question stem retires an answered card, preserving its history, and starts
+the new card with a fresh review schedule.
+
+Teachers can keep editing a published generated deck. Saving edits or confirming
+**Generate and publish** on that deck makes changes visible immediately. Decks imported from `decks/*.json`
 aren't editable here; edit their files and re-import.
 
 The request uses structured outputs (a strict JSON schema), and the result is checked
