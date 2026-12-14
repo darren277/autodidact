@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}
-    {% if course.id %}Edit Course: {{ course.title }}{% else %}Create New Course{% endif %} | Educational Platform
+    {% if course.id %}Edit Course: {{ course.title or '' }}{% else %}Create New Course{% endif %} | Educational Platform
 {% endblock %}
 
 {% block styles %}
@@ -15,7 +15,7 @@
 {% endblock %}
 
 {% block page_title %}
-    {% if course.id %}Edit Course: {{ course.title }}{% else %}Create New Course{% endif %}
+    {% if course.id %}Edit Course: {{ course.title or '' }}{% else %}Create New Course{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -30,21 +30,21 @@
                 <div class="content-card">
                     <div class="form-group">
                         <label for="title" class="required">Course Title</label>
-                        <input type="text" id="title" name="title" value="{{ course.title }}" required
+                        <input type="text" id="title" name="title" maxlength="100" value="{{ course.title or '' }}" required
                                class="form-control" placeholder="Enter course title">
                     </div>
 
                     <div class="form-group">
                         <label for="description" class="required">Description</label>
                         <textarea id="description" name="description" class="form-control" rows="3"
-                                  placeholder="Brief description of this course" required>{{ course.description }}</textarea>
+                                  placeholder="Brief description of this course" required>{{ course.description or '' }}</textarea>
                     </div>
 
                     <div class="form-group">
                         <label for="objectives" class="required">Course Objectives</label>
                         <div class="objectives-container">
                             <div id="objectives-list">
-                                {% if course.objectives %}
+                                {% if course.get_objectives() %}
                                     {% for objective in course.get_objectives() %}
                                         <div class="objective-item">
                                             <input type="text" name="objectives[]" value="{{ objective }}"
@@ -109,7 +109,7 @@
                         <select id="prerequisite_courses" name="prerequisite_courses[]" multiple class="form-control select-multiple">
                             {% for other in other_courses %}
                                 <option value="{{ other.id }}" {% if other in course.prerequisites %}selected{% endif %}>
-                                    {% if other.code %}{{ other.code }} · {% endif %}{{ other.title }}
+                                    {% if other.code %}{{ other.code }} · {% endif %}{{ other.title or '' }}
                                 </option>
                             {% endfor %}
                         </select>
@@ -121,8 +121,8 @@
                     <div class="form-section-header">
                         <h2>Course Content</h2>
                         <div class="editor-controls">
-                            <button type="button" class="btn-outline-small" id="toggle-preview">Preview</button>
-                            <button type="button" class="btn-outline-small" id="toggle-fullscreen">
+                            <button type="button" class="btn-outline-small" id="toggle-preview" data-url="{{ url_for('preview_markdown') }}">Preview</button>
+                            <button type="button" class="btn-outline-small" id="toggle-fullscreen" aria-label="Toggle fullscreen">
                                 <i class="icon-fullscreen"></i>
                             </button>
                         </div>
@@ -136,7 +136,7 @@
 
                         <div id="tab-overview" class="tab-content active">
                             <textarea id="overview" name="overview" class="form-control editor-textarea"
-                                      rows="15" placeholder="Course overview and introduction...">{{ course.overview }}</textarea>
+                                      rows="15" placeholder="Course overview and introduction...">{{ course.overview or '' }}</textarea>
                         </div>
 
                         <div id="tab-prerequisites" class="tab-content">
@@ -178,9 +178,14 @@
                 <button type="submit" class="btn btn-primary">
                     {% if course.id %}Update Course{% else %}Create Course{% endif %}
                 </button>
+                {% if not course.published %}
+                <button type="submit" class="btn publish-btn" name="action" value="publish">Publish Course</button>
+                {% endif %}
                 <a href="{{ url_for('list_courses') }}" class="btn btn-secondary">Cancel</a>
                 {% if course.id %}
-                    <button type="button" class="btn btn-danger" id="delete-course">Delete Course</button>
+                    <button type="submit" class="btn btn-danger" id="delete-course" formnovalidate
+                            formaction="{{ url_for('delete_course', course_id=course.id) }}"
+                            onclick="return confirm('Delete this course? This cannot be undone.')">Delete Course</button>
                 {% endif %}
             </div>
         </div>
@@ -188,6 +193,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/edit-lessons.js') }}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         // Objectives management
@@ -232,75 +238,6 @@
             }
         });
 
-        // Tab functionality
-        const tabBtns = document.querySelectorAll('.tab-btn');
-        const tabContents = document.querySelectorAll('.tab-content');
-
-        tabBtns.forEach(btn => {
-            btn.addEventListener('click', function() {
-                const tabName = this.dataset.tab;
-                
-                // Remove active class from all tabs and contents
-                tabBtns.forEach(b => b.classList.remove('active'));
-                tabContents.forEach(c => c.classList.remove('active'));
-                
-                // Add active class to clicked tab and corresponding content
-                this.classList.add('active');
-                document.getElementById(`tab-${tabName}`).classList.add('active');
-            });
-        });
-
-        // Preview functionality
-        const togglePreviewBtn = document.getElementById('toggle-preview');
-        const markdownPreview = document.getElementById('markdown-preview');
-        const activeTabContent = document.querySelector('.tab-content.active');
-
-        if (togglePreviewBtn && markdownPreview && activeTabContent) {
-            togglePreviewBtn.addEventListener('click', function() {
-                const isPreviewVisible = markdownPreview.style.display === 'block';
-                
-                if (isPreviewVisible) {
-                    markdownPreview.style.display = 'none';
-                    activeTabContent.style.display = 'block';
-                    this.textContent = 'Preview';
-                } else {
-                    activeTabContent.style.display = 'none';
-                    markdownPreview.style.display = 'block';
-                    this.textContent = 'Edit';
-                    
-                    // Simple markdown preview
-                    const content = activeTabContent.querySelector('textarea')?.value || '';
-                    markdownPreview.innerHTML = content.replace(/\n/g, '<br>');
-                }
-            });
-        }
-
-        // Delete course functionality
-        const deleteCourseBtn = document.getElementById('delete-course');
-        if (deleteCourseBtn) {
-            deleteCourseBtn.addEventListener('click', function() {
-                if (confirm('Are you sure you want to delete this course? This action cannot be undone.')) {
-                    const courseId = {{ course.id or 'null' }};
-                    if (courseId) {
-                        fetch(`/delete_course/${courseId}`, {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                            },
-                        }).then(response => {
-                            if (response.ok) {
-                                window.location.href = '{{ url_for("list_courses") }}';
-                            } else {
-                                alert('Error deleting course');
-                            }
-                        }).catch(error => {
-                            console.error('Error:', error);
-                            alert('Error deleting course');
-                        });
-                    }
-                }
-            });
-        }
     });
 </script>
-{% endblock %} 
+{% endblock %}

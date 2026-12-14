@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 
 {% block title %}
-    {% if lesson.id %}Edit Lesson: {{ lesson.title }}{% else %}Create New Lesson{% endif %} | Educational Platform
+    {% if lesson.id %}Edit Lesson: {{ lesson.title or '' }}{% else %}Create New Lesson{% endif %} | Educational Platform
 {% endblock %}
 
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/edit.css') }}">
 
-<meta name="topic" content="{{ topic }}">
+
 {% endblock %}
 
 {% block breadcrumb %}
@@ -17,7 +17,7 @@
 {% endblock %}
 
 {% block page_title %}
-    {% if lesson.id %}Edit Lesson: {{ lesson.title }}{% else %}Create New Lesson{% endif %}
+    {% if lesson.id %}Edit Lesson: {{ lesson.title or '' }}{% else %}Create New Lesson{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -32,14 +32,14 @@
                 <div class="content-card">
                     <div class="form-group">
                         <label for="title" class="required">Lesson Title</label>
-                        <input type="text" id="title" name="title" value="{{ lesson.title }}" required
+                        <input type="text" id="title" name="title" maxlength="100" value="{{ lesson.title or '' }}" required
                                class="form-control" placeholder="Enter lesson title">
                     </div>
 
                     <div class="form-group">
                         <label for="overview" class="required">Overview</label>
                         <textarea id="overview" name="overview" class="form-control" rows="3"
-                                  placeholder="Brief description of this lesson" required>{{ lesson.overview }}</textarea>
+                                  placeholder="Brief description of this lesson" required>{{ lesson.overview or '' }}</textarea>
                     </div>
 
                     <div class="form-group">
@@ -53,75 +53,13 @@
                         {% else %}
                         <p class="form-help">No objectives yet.</p>
                         {% endif %}
+                        {% if lesson.id %}
                         <a href="{{ url_for('curricula.objectives', lesson_id=lesson.id) }}" class="btn-outline-small">
                             Edit objectives (Bloom's levels, prerequisites, suggestions)
                         </a>
-                    </div>
-                </div>
-
-                <!-- Bloom's Taxonomy Modal -->
-                <div id="bloom-modal" class="modal-overlay">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h3 class="modal-title">Select Bloom's Taxonomy Level</h3>
-                        </div>
-                        <div class="modal-body">
-                            <p style="margin-bottom: 20px; color: #666; font-size: 14px;">
-                                Choose the cognitive level for your learning objective:
-                            </p>
-                            <div class="bloom-levels">
-                                <div class="bloom-level knowledge" data-level="Knowledge">
-                                    <div class="bloom-level-icon">K</div>
-                                    <div class="bloom-level-info">
-                                        <div class="bloom-level-name">Knowledge</div>
-                                        <div class="bloom-level-description">Remember, recall, recognize facts and basic concepts</div>
-                                    </div>
-                                </div>
-                                <div class="bloom-level comprehension" data-level="Comprehension">
-                                    <div class="bloom-level-icon">C</div>
-                                    <div class="bloom-level-info">
-                                        <div class="bloom-level-name">Comprehension</div>
-                                        <div class="bloom-level-description">Understand, explain, interpret, and summarize information</div>
-                                    </div>
-                                </div>
-                                <div class="bloom-level application" data-level="Application">
-                                    <div class="bloom-level-icon">A</div>
-                                    <div class="bloom-level-info">
-                                        <div class="bloom-level-name">Application</div>
-                                        <div class="bloom-level-description">Apply, use, implement, and solve problems</div>
-                                    </div>
-                                </div>
-                                <div class="bloom-level analysis" data-level="Analysis">
-                                    <div class="bloom-level-icon">A</div>
-                                    <div class="bloom-level-info">
-                                        <div class="bloom-level-name">Analysis</div>
-                                        <div class="bloom-level-description">Analyze, compare, contrast, and examine relationships</div>
-                                    </div>
-                                </div>
-                                <div class="bloom-level synthesis" data-level="Synthesis">
-                                    <div class="bloom-level-icon">S</div>
-                                    <div class="bloom-level-info">
-                                        <div class="bloom-level-name">Synthesis</div>
-                                        <div class="bloom-level-description">Create, design, develop, and construct new ideas</div>
-                                    </div>
-                                </div>
-                                <div class="bloom-level evaluation" data-level="Evaluation">
-                                    <div class="bloom-level-icon">E</div>
-                                    <div class="bloom-level-info">
-                                        <div class="bloom-level-name">Evaluation</div>
-                                        <div class="bloom-level-description">Evaluate, judge, assess, and critique</div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="loading-indicator">
-                                <div class="spinner"></div>
-                                <span>Generating learning objective...</span>
-                            </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn-outline" id="cancel-bloom-modal">Cancel</button>
-                            <button type="button" class="btn btn-primary" id="generate-objective" disabled>Generate Objective</button>
-                        </div>
+                        {% else %}
+                        <p class="form-help">Save the lesson to start editing objectives.</p>
+                        {% endif %}
                     </div>
                 </div>
 
@@ -131,13 +69,13 @@
                         <div class="editor-controls">
                             <button type="button" class="btn-outline-small" id="insert-video">Insert video</button>
                             <button type="button" class="btn-outline-small" id="toggle-preview" data-url="{{ url_for('preview_markdown') }}">Preview</button>
-                            <button type="button" class="btn-outline-small" id="toggle-fullscreen">
+                            <button type="button" class="btn-outline-small" id="toggle-fullscreen" aria-label="Toggle fullscreen">
                                 <i class="icon-fullscreen"></i>
                             </button>
                         </div>
                     </div>
 
-                    {% if session.get('user', {}).get('mode') == 'teacher' %}
+                    {% if lesson.id and session.get('user', {}).get('mode') == 'teacher' %}
                     <div class="form-group">
                         <button type="button" id="save-lesson-content" class="btn-outline-small"
                                 data-url="{{ url_for('save_lesson_content', lesson_id=lesson.id) }}">Save lesson content</button>
@@ -226,78 +164,7 @@
                     </div>
                 </div>
 
-                <div class="content-card">
-                    <div class="form-section-header">
-                        <h2>Media & Attachments</h2>
-                    </div>
-
-                    <div class="media-container">
-                        <div class="media-section">
-                            <h3>Featured Image</h3>
-                            <div class="featured-image-upload">
-                                <div id="featured-image-preview" class="image-preview
-                                      {% if lesson.featured_image %}has-image{% endif %}">
-                                    {% if lesson.featured_image %}
-                                        <img src="{{ lesson.featured_image }}" alt="Featured image">
-                                    {% else %}
-                                        <div class="placeholder-text">No image selected</div>
-                                    {% endif %}
-                                </div>
-                                <div class="image-upload-controls">
-                                    <label for="featured_image" class="btn-outline-small">
-                                        <i class="icon-upload"></i>
-                                        {% if lesson.featured_image %}Change{% else %}Upload{% endif %}
-                                    </label>
-                                    <input type="file" id="featured_image" name="featured_image"
-                                           accept="image/*" style="display: none">
-                                    {% if lesson.featured_image %}
-                                        <button type="button" id="remove-featured-image" class="btn-text-small">
-                                            <i class="icon-trash-small"></i> Remove
-                                        </button>
-                                        <input type="hidden" name="remove_featured_image" id="remove_featured_image" value="0">
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="media-section">
-                            <h3>Attachments</h3>
-                            <div id="attachments-container">
-                                {% if lesson.attachments %}
-                                    {% for attachment in lesson.attachments %}
-                                        <div class="attachment-item" data-id="{{ attachment.id }}">
-                                            <div class="attachment-icon">
-                                                <i class="icon-file"></i>
-                                            </div>
-                                            <div class="attachment-info">
-                                                <div class="attachment-name">{{ attachment.name }}</div>
-                                                <div class="attachment-size">{{ attachment.size_formatted }}</div>
-                                            </div>
-                                            <div class="attachment-actions">
-                                                <button type="button" class="remove-attachment btn-text-small"
-                                                        data-id="{{ attachment.id }}">
-                                                    <i class="icon-trash-small"></i>
-                                                </button>
-                                            </div>
-                                            <input type="hidden" name="existing_attachments[]" value="{{ attachment.id }}">
-                                        </div>
-                                    {% endfor %}
-                                {% endif %}
-                            </div>
-
-                            <div class="attachment-upload">
-                                <label for="attachment_files" class="btn-outline-small">
-                                    <i class="icon-upload"></i> Add Files
-                                </label>
-                                <input type="file" id="attachment_files" name="attachment_files[]"
-                                       multiple style="display: none">
-                                <div class="attachment-help">
-                                    Allowed file types: PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, ZIP (Max 10MB)
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                {% with record=lesson %}{% include "editor_files.html" %}{% endwith %}
             </div>
 
             <div class="sidebar-column">
@@ -332,7 +199,7 @@
                             {% for module in modules %}
                                 <option value="{{ module.id }}"
                                         {% if lesson.module_id == module.id %}selected{% endif %}>
-                                    {{ module.title }}
+                                    {{ module.title or '' }}
                                 </option>
                             {% endfor %}
                         </select>
@@ -341,7 +208,7 @@
                     <div class="form-group">
                         <label for="lesson_order" class="required">Order</label>
                         <input type="number" id="lesson_order" name="lesson_order"
-                               value="{{ lesson.order|default(1) }}"
+                               value="{{ lesson.order or 1 }}"
                                min="1" step="1" class="form-control">
                     </div>
 
@@ -373,11 +240,11 @@
                         <label for="estimated_time">Estimated Duration</label>
                         <div class="time-input-group">
                             <input type="number" id="estimated_hours" name="estimated_hours"
-                                   value="{{ lesson.estimated_time_hours|default(0) }}"
+                                   value="{{ lesson.estimated_time_hours or 0 }}"
                                    min="0" class="form-control time-input">
                             <span class="time-label">hours</span>
                             <input type="number" id="estimated_minutes" name="estimated_minutes"
-                                   value="{{ lesson.estimated_time_minutes|default(0) }}"
+                                   value="{{ lesson.estimated_time_minutes if lesson.estimated_time_minutes is not none else 30 }}"
                                    min="0" max="59" class="form-control time-input">
                             <span class="time-label">min</span>
                         </div>
@@ -408,7 +275,7 @@
                             {% for other_lesson in other_lessons %}
                                 <option value="{{ other_lesson.id }}"
                                         {% if other_lesson in lesson.prerequisites %}selected{% endif %}>
-                                    {{ other_lesson.title }}
+                                    {{ other_lesson.title or '' }}
                                 </option>
                             {% endfor %}
                         </select>
@@ -421,7 +288,7 @@
                             {% for other_lesson in other_lessons %}
                                 <option value="{{ other_lesson.id }}"
                                         {% if other_lesson.id in lesson.get_related_lessons() %}selected{% endif %}>
-                                    {{ other_lesson.title }}
+                                    {{ other_lesson.title or '' }}
                                 </option>
                             {% endfor %}
                         </select>
@@ -436,95 +303,4 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/lesson-video.js') }}"></script>
 <script src="{{ url_for('static', filename='js/edit-lessons.js') }}"></script>
-
-<script>
-    // Bloom's Taxonomy Modal functionality
-    const bloomModal = document.getElementById('bloom-modal');
-    const autoGenerateBtn = document.getElementById('auto-generate-objective');
-    const cancelBtn = document.getElementById('cancel-bloom-modal');
-    const generateBtn = document.getElementById('generate-objective');
-    const bloomLevels = document.querySelectorAll('.bloom-level');
-    const loadingIndicator = document.querySelector('.loading-indicator');
-    let selectedLevel = null;
-
-    // Open modal
-    if (autoGenerateBtn) autoGenerateBtn.addEventListener('click', () => {  // replaced by the objective editor
-        bloomModal.classList.add('active');
-        selectedLevel = null;
-        generateBtn.disabled = true;
-        // Reset selection
-        bloomLevels.forEach(level => level.classList.remove('selected'));
-    });
-
-    // Close modal
-    function closeModal() {
-        bloomModal.classList.remove('active');
-        selectedLevel = null;
-        generateBtn.disabled = true;
-        loadingIndicator.classList.remove('active');
-    }
-
-    cancelBtn.addEventListener('click', closeModal);
-
-    // Close modal when clicking outside
-    bloomModal.addEventListener('click', (e) => {
-        if (e.target === bloomModal) {
-            closeModal();
-        }
-    });
-
-    // Handle level selection
-    bloomLevels.forEach(level => {
-        level.addEventListener('click', () => {
-            // Remove previous selection
-            bloomLevels.forEach(l => l.classList.remove('selected'));
-            // Add selection to clicked level
-            level.classList.add('selected');
-            selectedLevel = level.dataset.level;
-            generateBtn.disabled = false;
-        });
-    });
-
-    // Generate objective
-    generateBtn.addEventListener('click', () => {
-        if (!selectedLevel) return;
-
-        // Show loading state
-        loadingIndicator.classList.add('active');
-        generateBtn.disabled = true;
-
-        const topic = document.querySelector('meta[name="topic"]').content;
-        const url = `/lo_chat?stage=${selectedLevel}&topic=${encodeURIComponent(topic)}`;
-
-        fetch(url)
-            .then(response => response.json())
-            .then(data => {
-                console.log('objective', data.objective);
-                const objective = data.objective;
-                const learningObjectivesList = document.getElementById('learning-objectives-list');
-                const objectiveItem = document.createElement('div');
-                objectiveItem.classList.add('objective-item');
-                objectiveItem.innerHTML = `
-                    <input type="text" name="learning_objectives[]" value="${objective}" class="form-control" placeholder="Learning objective">
-                    <button type="button" class="remove-objective" title="Remove objective">✕</button>
-                `;
-                learningObjectivesList.appendChild(objectiveItem);
-                
-                // Close modal and reset
-                closeModal();
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('Failed to generate learning objective. Please try again.');
-                closeModal();
-            });
-    });
-
-    // Keyboard navigation
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && bloomModal.classList.contains('active')) {
-            closeModal();
-        }
-    });
-</script>
 {% endblock %}
