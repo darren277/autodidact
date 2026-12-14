@@ -1,0 +1,22 @@
+<div id="tour-tools" class="{{ 'tour-invite' if tour.invite else '' }}" hidden>
+    <span id="tour-welcome" {% if not tour.invite %}hidden{% endif %}>New to {{ user.mode }} mode? Take a quick look around.</span>
+    <button type="button" id="tour-launch" aria-haspopup="dialog">Start tour</button>
+    <button type="button" id="tour-dismiss" {% if not tour.invite %}hidden{% endif %}>Skip tour</button>
+    <span id="tour-status" role="status"></span>
+</div>
+<dialog id="tour-dialog" aria-labelledby="tour-title" aria-describedby="tour-text"
+        data-url="{{ url_for('onboarding.progress') }}">
+    <div id="tour-highlight" aria-hidden="true"></div>
+    <div class="tour-card">
+        <div id="tour-count"></div>
+        <h2 id="tour-title" tabindex="-1" autofocus></h2>
+        <p id="tour-text"></p>
+        <div class="tour-actions">
+            <button type="button" id="tour-skip">Skip tour</button>
+            <button type="button" id="tour-pause">Pause</button>
+            <button type="button" id="tour-back">Back</button>
+            <button type="button" id="tour-next">Next</button>
+        </div>
+    </div>
+</dialog>
+<script type="application/json" id="tour-config">{{ tour|tojson }}</script>
