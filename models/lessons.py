@@ -121,6 +121,16 @@ class VideoNote(db.Model):
     )
 
 
+class AuthoringFile(db.Model):
+    """Uploaded bytes live in the same transaction as the editor's metadata."""
+    id = db.Column(db.String(32), primary_key=True)
+    lesson_id = db.Column(db.Integer, db.ForeignKey('lesson.id', ondelete='CASCADE'))
+    module_id = db.Column(db.Integer, db.ForeignKey('module.id', ondelete='CASCADE'))
+    name = db.Column(db.String(255), nullable=False)
+    image_type = db.Column(db.String(32))
+    data = db.deferred(db.Column(db.LargeBinary, nullable=False))
+
+
 class Module(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(100))
