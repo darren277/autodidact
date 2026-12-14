@@ -202,9 +202,17 @@ The collection hook in `tests/conftest.py` treats tests using the `app` fixture
 with `@pytest.mark.integration` and browser tests with `@pytest.mark.ui`.
 Remaining tests are unit tests. Use assertions, since returning a boolean fails CI.
 
-The Chromium test starts a local server with CSRF enabled, blocks off-site requests
-and checks a private note on a paused player. It does not stream video. Scripts such
-as `tests/tts_tests.py` that need paid services or interactive input remain manual.
+The Chromium tests start a local server with CSRF enabled and block off-site
+requests. They cover curriculum drafts, course ordering, publishing and student
+navigation, quiz retries and resumption, and timed notes on a paused player.
+Review tests answer a deck, move one card's deadline into the past, and check
+that the first review answer determines the next interval even after retries.
+Run just the review scenarios with `uv run pytest -m ui -k spaced_review`.
+
+The Flask test fixture uses in-memory `fakeredis` with Lua support for quiz locks
+and tutor jobs. No local Redis server is needed. Browser failures save screenshots
+by test name in `test-results/`. Scripts such as `tests/tts_tests.py` that need
+paid services or interactive input remain manual.
 
 ## 🤝 Contributing
 
