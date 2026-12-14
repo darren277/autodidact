@@ -103,8 +103,8 @@ def env(app, client, clean_db, monkeypatch):
         [_q("What does int hold?"), _q("Which is a float?", correct=("B",)), _q("Is str text?")],
         [_q("What does int hold?"), _q("Which is a bool?", correct=("D",))],  # one repeat
     ])
-    monkeypatch.setattr(generate, "OpenAI", lambda api_key: fake)
-    monkeypatch.setattr("routes.quiz_authoring._api_key", lambda user: "sk-test")
+    monkeypatch.setattr("lib.generation.client.OpenAI", lambda **kwargs: fake)
+    monkeypatch.setattr("utils.api_key_manager.get_user_api_key", lambda sub: "sk-test")
     ids.fake = fake
     return ids
 
@@ -124,7 +124,7 @@ def test_students_cannot_generate(client, env):
 
 
 def test_missing_api_key_is_explained(app, client, env, monkeypatch):
-    monkeypatch.setattr("routes.quiz_authoring._api_key", lambda user: None)
+    monkeypatch.setattr("utils.api_key_manager.get_user_api_key", lambda sub: None)
     _teacher(client)
     r = _generate(client, env.lesson)
     assert r.status_code == 302 and r.headers["Location"].endswith(f"/view_lesson/{env.lesson}")
