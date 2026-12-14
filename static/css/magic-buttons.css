@@ -61,3 +61,11 @@
 #magic-suggestions details { color: #53627b; font-size: 14px; }
 #magic-message { color: #8b3b24; }
 .magic-actions { justify-content: flex-end; }
+
+.item-drafts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; align-items: center; }
+.item-drafts [hidden] { display: none; }
+.draft-status { font-size: .88rem; color: #394769; }
+#magic-dialog textarea { box-sizing: border-box; width: 100%; font: inherit; padding: 8px; }
+#magic-dialog .btn-outline-small { border: 1px solid #adb9ca; background: white; color: #263852; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+#magic-dialog h2 { font-size: 1.2rem; }
+.suggestion input[name=statement] { min-width: 0; flex: 1; padding: 7px; }

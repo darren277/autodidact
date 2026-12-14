@@ -4,11 +4,15 @@
     'lesson': 'Enter a title and choose a module to draft lesson material.'
 } %}
 {% set examples = {
+    'objective': 'For example, focus on applying the concept in a new situation.',
+    'question': 'For example, use a short scenario and target a common misconception.',
     'course': 'For example, assume basic algebra and include weekly Python exercises.',
     'module': 'For example, build toward a short field exercise with a self-check rubric.',
     'lesson': 'For example, start with a worked example and end with three practice problems.'
 } %}
 {% set context_labels = {
+    'objective': 'lesson material, the objective and Bloom’s level',
+    'question': 'lesson material, objective, existing questions and this card',
     'course': 'course details',
     'module': 'module details, lesson titles, course context',
     'lesson': 'lesson material, objectives, nearby lesson titles, module and course context'
@@ -35,35 +39,60 @@
 
 {% macro draft_dialog(kind) %}
     {% if user.mode == 'teacher' %}
-    <dialog id="magic-dialog" aria-labelledby="magic-title" data-kind="{{ kind }}" data-url="{{ url_for('generation.' ~ kind) }}">
+    <dialog id="magic-dialog" aria-labelledby="magic-title" data-kind="{{ kind }}" {% if kind not in ('objective', 'question') %}data-url="{{ url_for('generation.' ~ kind) }}"{% endif %}>
         <div class="magic-heading">
             <h2 id="magic-title" tabindex="-1">Draft {{ kind }}</h2>
             <button type="button" class="btn-outline-small" id="magic-close">Cancel</button>
         </div>
         <div id="magic-options">
+            {% if kind == 'question' %}
+            <p id="draft-description"></p>
+            {% elif kind == 'objective' %}
+            <p>Choose what to draft at the selected Bloom’s level. Review each suggestion before applying it.</p>
+            {% else %}
             <p>Choose what to draft. Filled fields are kept unless you select them.
                 {% if kind == 'lesson' %}
                 Use <strong>Save</strong> for the whole lesson.
                 {% if lesson.id %}<strong>Save lesson content</strong> saves only the three Markdown tabs.{% endif %}
                 {% else %}Lists get new items.{% endif %}
             </p>
+            {% endif %}
             <div id="magic-fields"></div>
             <label for="magic-instructions">Additional guidance (optional)</label>
-            <textarea class="form-control" id="magic-instructions" maxlength="1500" rows="3"
+            <textarea class="form-control" id="magic-instructions" maxlength="{{ 1000 if kind == 'question' else 1500 }}" rows="3"
                       placeholder="{{ examples[kind] }}"></textarea>
             <p class="magic-note">This sends {{ context_labels[kind] }} and guidance to OpenAI using your API key. Charges may apply.
                 <a href="{{ url_for('settings') }}" target="_blank" rel="noopener">Settings</a></p>
         </div>
         <div id="magic-review" hidden>
-            <p>Check the AI draft and select what to use. You can edit the result before saving.</p>
+            <p>Check the AI draft{% if kind != 'question' %} and select what to use{% endif %}. You can edit the result before saving.</p>
             <div id="magic-suggestions"></div>
         </div>
         <p id="magic-message" role="status"></p>
         <div class="magic-actions">
             <button type="button" class="btn-outline-small" id="magic-back" hidden>Change options</button>
             <button type="button" class="magic-primary" id="magic-generate">Generate draft</button>
-            <button type="button" class="magic-primary" id="magic-apply" hidden>Apply selected</button>
+            <button type="button" class="magic-primary" id="magic-apply" hidden>Apply {{ "draft" if kind == "question" else "selected" }}</button>
         </div>
     </dialog>
     {% endif %}
+{% endmacro %}
+
+
+{% macro objective_picker(objectives, selected=None, batch=false) %}
+{% if objectives %}
+<label class="objective-picker">{{ 'Focus on an objective' if batch else 'Assesses' }}
+    <select name="objective_id">
+        <option value="">{{ 'No specific objective' if batch else 'No objective linked' }}</option>
+        {% for obj in objectives %}
+        <option value="{{ obj.id }}" {% if selected == obj.id %}selected{% endif %}>{{ obj.lesson.title }} · {% if obj.blooms_level %}{{ obj.blooms_level|capitalize }} · {% endif %}{{ obj.statement }}</option>
+        {% endfor %}
+    </select>
+</label>
+{% endif %}
+{% endmacro %}
+
+{% macro draft_feedback() %}
+<button type="button" class="magic-field" data-undo hidden>Undo draft</button>
+<span role="status" class="draft-status"></span>
 {% endmacro %}
