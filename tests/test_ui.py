@@ -276,3 +276,89 @@ def test_authoring_forms_round_trip(site, request):
         expect(page.locator("#content")).to_have_value("Observe carefully")
         expect(page.locator(".attachment-name")).to_have_count(0)
         assert not errors
+
+
+def test_course_draft_review_and_undo(app, site, request, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    monkeypatch.setattr("utils.api_key_manager.get_user_api_key", lambda sub: "mock-key")
+    factory = Mock()
+    monkeypatch.setattr("lib.generation.client.OpenAI", factory)
+    create = factory.return_value.responses.create
+    create.return_value = SimpleNamespace(status="completed", output=[], output_text=json.dumps({
+        "objectives": ["Compare two habitats", "Identify a wetland"],
+        "estimated_hours": 24, "requirements": ["Basic ecology"],
+        "rationale": "For field researchers", "overview": "## Getting started",
+    }))
+    with signed_in(site, request) as page:
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto("/create_course")
+        expect(page.locator("#draft-course")).to_have_count(0)
+        page.locator(".mode-toggle-label").click()
+        expect(page.locator(".mode-toggle-label")).to_have_attribute("data-mode", "teacher")
+        page.goto("/create_course")
+        page.click("#draft-course")
+        expect(page.locator("#title")).to_be_focused()
+        page.fill("#title", "Wetlands")
+        page.fill("#description", "Written by hand")
+        page.click("#draft-course")
+        expect(page.locator('#magic-fields [value="description"]')).not_to_be_checked()
+        page.fill("#magic-instructions", "Focus on marshes")
+        page.click("#magic-generate")
+        expect(page.locator("#magic-review")).to_be_visible()
+        assert json.loads(create.call_args.kwargs["input"])["author_guidance"] == "Focus on marshes"
+        expect(page.locator("#estimated_hours")).to_have_value("")
+        page.get_by_label("Identify a wetland").uncheck()
+        page.click("#magic-apply")
+        expect(page.locator("#description")).to_have_value("Written by hand")
+        expect(page.locator("#estimated_hours")).to_have_value("24")
+        expect(page.locator('[name="objectives[]"]')).to_have_value("Compare two habitats")
+        expect(page.locator('[name="requirements[]"]')).to_have_value("Basic ecology")
+        with app.app_context():
+            assert Course.query.count() == 0
+        page.fill("#rationale", "My new edit")
+        page.click("#magic-undo")
+        expect(page.locator("#rationale")).to_have_value("My new edit")
+        expect(page.locator("#estimated_hours")).to_have_value("")
+        expect(page.locator('[name="objectives[]"]')).to_have_value("")
+        page.click("#draft-course")
+        page.locator('#magic-fields [value="rationale"]').check()
+        page.click("#magic-generate")
+        page.click("#magic-apply")
+        page.get_by_role("button", name="Create Course", exact=True).click()
+        page.wait_for_url("**/list_courses")
+        page.get_by_title("Edit Course").first.click()
+        expect(page.locator('[name="objectives[]"]')).to_have_count(2)
+        expect(page.locator("#overview")).to_have_value("## Getting started")
+        create.return_value.output_text = json.dumps({"description": "Revised <b>description</b>"})
+        page.click('[data-draft="description"]')
+        page.click("#magic-generate")
+        expect(page.locator("#magic-review")).to_contain_text("Revised <b>description</b>")
+        expect(page.locator("#magic-review b")).to_have_count(0)
+        page.click("#magic-close")
+        expect(page.locator("#description")).to_have_value("Written by hand")
+        page.click('[data-draft="description"]')
+        page.click("#magic-generate")
+        page.click("#magic-apply")
+        expect(page.locator("#description")).to_have_value("Revised <b>description</b>")
+        page.reload()
+        expect(page.locator("#description")).to_have_value("Written by hand")
+        create.return_value.status = "incomplete"
+        page.click('[data-draft="objectives"]')
+        page.click("#magic-generate")
+        expect(page.locator("#magic-message")).to_contain_text("stopped early")
+        expect(page.locator('[name="objectives[]"]')).to_have_count(2)
+        create.return_value.status = "completed"
+        create.return_value.output_text = json.dumps({"objectives": ["Compare two habitats", "Measure pH"]})
+        page.click("#magic-generate")
+        expect(page.locator("#magic-suggestions input")).to_have_count(1)
+        page.click("#magic-apply")
+        expect(page.locator('[name="objectives[]"]')).to_have_count(3)
+        expect(page.locator('[name="objectives[]"]').last).to_have_value("Measure pH")
+        page.click("#magic-undo")
+        expect(page.locator('[name="objectives[]"]')).to_have_count(2)
+        assert create.call_count == 6
+        assert not errors
