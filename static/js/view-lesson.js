@@ -1,4 +1,7 @@
 document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.lesson-content, .lesson-examples, .lesson-exercises')
+        .forEach(embedLessonVideos);
+
     // Tab switching
     const tabButtons = document.querySelectorAll('.tab-button');
     const tabContents = document.querySelectorAll('.tab-content');

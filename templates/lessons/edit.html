@@ -129,13 +129,21 @@
                     <div class="form-section-header">
                         <h2>Lesson Content</h2>
                         <div class="editor-controls">
-                            <button type="button" class="btn-outline-small" id="toggle-preview">Preview</button>
+                            <button type="button" class="btn-outline-small" id="insert-video">Insert video</button>
+                            <button type="button" class="btn-outline-small" id="toggle-preview" data-url="{{ url_for('preview_markdown') }}">Preview</button>
                             <button type="button" class="btn-outline-small" id="toggle-fullscreen">
                                 <i class="icon-fullscreen"></i>
                             </button>
                         </div>
                     </div>
 
+                    {% if session.get('user', {}).get('mode') == 'teacher' %}
+                    <div class="form-group">
+                        <button type="button" id="save-lesson-content" class="btn-outline-small"
+                                data-url="{{ url_for('save_lesson_content', lesson_id=lesson.id) }}">Save lesson content</button>
+                        <span role="status" id="content-status">Saves Main Content, Examples and Exercises only.</span>
+                    </div>
+                    {% endif %}
                     <div class="editor-container">
                         <div id="editor-tabs" class="editor-tabs">
                             <button type="button" class="tab-btn active" data-tab="content">Main Content</button>
@@ -145,17 +153,17 @@
 
                         <div id="tab-content" class="tab-content active">
                             <textarea id="content" name="content" class="form-control editor-textarea"
-                                      rows="15">{{ lesson.content }}</textarea>
+                                      rows="15">{{ lesson.content or '' }}</textarea>
                         </div>
 
                         <div id="tab-examples" class="tab-content">
                             <textarea id="examples" name="examples" class="form-control editor-textarea"
-                                      rows="15">{{ lesson.examples }}</textarea>
+                                      rows="15">{{ lesson.examples or '' }}</textarea>
                         </div>
 
                         <div id="tab-exercises" class="tab-content">
                             <textarea id="exercises" name="exercises" class="form-control editor-textarea"
-                                      rows="15">{{ lesson.exercises }}</textarea>
+                                      rows="15">{{ lesson.exercises or '' }}</textarea>
                         </div>
 
                         <div id="markdown-preview" class="markdown-preview">
@@ -169,6 +177,10 @@
                                 <i class="icon-help"></i> Markdown Help
                             </button>
                             <div id="markdown-help-panel" class="markdown-help-panel">
+                                <div class="help-row">
+                                    <div class="help-syntax">[Video: Title](https://vimeo.com/123456789)</div>
+                                    <div class="help-description">Separate paragraph. YouTube, public Vimeo, HTTPS MP4 or WebM.</div>
+                                </div>
                                 <div class="help-row">
                                     <div class="help-syntax"># Heading 1</div>
                                     <div class="help-description">Primary heading</div>
@@ -422,6 +434,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/lesson-video.js') }}"></script>
 <script src="{{ url_for('static', filename='js/edit-lessons.js') }}"></script>
 
 <script>
