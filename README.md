@@ -157,13 +157,54 @@ See [Deployment Guide](./docs/DEPLOYMENT.md) for detailed deployment instruction
 
 ## 🧪 Testing
 
-```bash
-# Run all tests (uses a separate autodidact_test database)
-uv run pytest
+[GitHub Actions](.github/workflows/tests.yml) runs on pull requests, pushes to
+`main` and manual dispatch. The workflow runs tests only. It has read-only repository
+access and requires no application secrets. Download the **test-results** artifact
+within 14 days for JUnit XML, coverage XML, the combined HTML report and any
+browser failure screenshot.
 
-# Run specific test files
+Use Python 3.13, uv and Node 24 to match CI. For unit and JavaScript tests alone:
+
+```bash
+uv sync --locked
+uv run coverage run -m pytest -m unit
+uv run coverage report --fail-under=25
+node --test "tests/**/*.test.cjs"
+```
+
+**Use a disposable PostgreSQL server for integration and browser tests.** The
+test fixture resets the public schema of `autodidact_test` (or `TEST_POSTGRES_DB`).
+Migration tests drop and recreate `autodidact_test_scratch`. Set `POSTGRES_HOST`,
+`POSTGRES_PORT`, `POSTGRES_USER` and `POSTGRES_PASS` to a test instance whose
+user can create databases. CI supplies its own PostgreSQL 17 service.
+
+```bash
+# Append to the unit run above to measure combined Python line coverage.
+uv run coverage run --append -m pytest -m integration
+uv run coverage report --fail-under=70
+uv run coverage html
+
+# Install once. On Linux CI also passes --with-deps.
+uv run playwright install --only-shell chromium
+uv run pytest -m ui
+
+# Run all three Python groups together or target one file.
+uv run pytest
 uv run pytest tests/test_auth.py
 ```
+
+The unit gate is evaluated before integration tests can add coverage. Both reports
+measure application Python code, excluding scripts, configuration, database setup,
+migrations and tests. UI and Node tests run separately from coverage.
+
+The collection hook in `tests/conftest.py` treats tests using the `app` fixture
+(directly or indirectly) as integration tests. Mark other database/service tests
+with `@pytest.mark.integration` and browser tests with `@pytest.mark.ui`.
+Remaining tests are unit tests. Use assertions, since returning a boolean fails CI.
+
+The Chromium test starts a local server with CSRF enabled, blocks off-site requests
+and checks a private note on a paused player. It does not stream video. Scripts such
+as `tests/tts_tests.py` that need paid services or interactive input remain manual.
 
 ## 🤝 Contributing
 
