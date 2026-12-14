@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 
+{% from "magic_buttons.html" import magic, draft_bar, draft_dialog with context %}
+
 {% block title %}
     {% if lesson.id %}Edit Lesson: {{ lesson.title or '' }}{% else %}Create New Lesson{% endif %} | Educational Platform
 {% endblock %}
 
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/edit.css') }}">
-
-
+<link rel="stylesheet" href="{{ url_for('static', filename='css/magic-buttons.css') }}">
 {% endblock %}
 
 {% block breadcrumb %}
@@ -27,6 +28,7 @@
             <input type="hidden" name="lesson_id" value="{{ lesson.id }}">
         {% endif %}
 
+        {{ draft_bar("lesson") }}
         <div class="form-layout">
             <div class="main-column">
                 <div class="content-card">
@@ -37,7 +39,10 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="overview" class="required">Overview</label>
+                        <div class="magic-heading">
+                            <label for="overview" class="required">Overview</label>
+                            {{ magic('overview', 'Overview') }}
+                        </div>
                         <textarea id="overview" name="overview" class="form-control" rows="3"
                                   placeholder="Brief description of this lesson" required>{{ lesson.overview or '' }}</textarea>
                     </div>
@@ -90,16 +95,19 @@
                         </div>
 
                         <div id="tab-content" class="tab-content active">
+                            {{ magic('content', 'Main content') }}
                             <textarea id="content" name="content" class="form-control editor-textarea"
                                       rows="15">{{ lesson.content or '' }}</textarea>
                         </div>
 
                         <div id="tab-examples" class="tab-content">
+                            {{ magic('examples', 'Examples') }}
                             <textarea id="examples" name="examples" class="form-control editor-textarea"
                                       rows="15">{{ lesson.examples or '' }}</textarea>
                         </div>
 
                         <div id="tab-exercises" class="tab-content">
+                            {{ magic('exercises', 'Exercises') }}
                             <textarea id="exercises" name="exercises" class="form-control editor-textarea"
                                       rows="15">{{ lesson.exercises or '' }}</textarea>
                         </div>
@@ -237,13 +245,16 @@
                     <div class="form-divider"></div>
 
                     <div class="form-group">
-                        <label for="estimated_time">Estimated Duration</label>
+                        <div class="magic-heading">
+                            <label for="estimated_hours">Estimated Duration</label>
+                            {{ magic('duration_minutes', 'Estimated duration') }}
+                        </div>
                         <div class="time-input-group">
-                            <input type="number" id="estimated_hours" name="estimated_hours"
+                            <input type="number" id="estimated_hours" name="estimated_hours" aria-label="Estimated hours"
                                    value="{{ lesson.estimated_time_hours or 0 }}"
                                    min="0" class="form-control time-input">
                             <span class="time-label">hours</span>
-                            <input type="number" id="estimated_minutes" name="estimated_minutes"
+                            <input type="number" id="estimated_minutes" name="estimated_minutes" aria-label="Estimated minutes"
                                    value="{{ lesson.estimated_time_minutes if lesson.estimated_time_minutes is not none else 30 }}"
                                    min="0" max="59" class="form-control time-input">
                             <span class="time-label">min</span>
@@ -298,9 +309,13 @@
             </div>
         </div>
     </form>
+    {{ draft_dialog("lesson") }}
 {% endblock %}
 
 {% block scripts %}
+{% if user.mode == 'teacher' %}
+<script defer src="{{ url_for('static', filename='js/magic-buttons.js') }}"></script>
+{% endif %}
 <script src="{{ url_for('static', filename='js/lesson-video.js') }}"></script>
 <script src="{{ url_for('static', filename='js/edit-lessons.js') }}"></script>
 {% endblock %}
