@@ -4,8 +4,9 @@ from flask import Blueprint, jsonify, request, session
 from database import db
 from lib.generation.client import GenerationError
 from lib.generation.course import draft_course
+from lib.generation.lesson import draft_lesson
 from lib.generation.module import draft_module
-from models.lessons import Course, Module
+from models.lessons import Course, Lesson, Module
 from models.user import User
 from settings import ASSISTANT_REASONING_EFFORT, GPT_MODEL_ID
 
@@ -74,6 +75,37 @@ def module():
     try:
         suggestions = draft_module(body.get("fields"), body.get("values"), body.get("instructions", ""),
                                    course=parent, module_id=module_id, **generation_options(user))
+    except GenerationError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(suggestions=suggestions)
+
+
+@bp.post("/lesson")
+def lesson():
+    identity = session.get("user", {})
+    if identity.get("mode") != "teacher":
+        return jsonify(error="Switch to teacher mode to draft lessons."), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Expected a lesson form."), 400
+    module_id = body.get("module_id")
+    if type(module_id) is not int or not 1 <= module_id <= 2147483647:
+        return jsonify(error="Select a module first."), 400
+    parent = db.session.get(Module, module_id)
+    if parent is None:
+        return jsonify(error="Module not found."), 404
+    record = None
+    lesson_id = body.get("lesson_id")
+    if lesson_id is not None:
+        if type(lesson_id) is not int or not 1 <= lesson_id <= 2147483647:
+            return jsonify(error="Invalid lesson."), 400
+        record = db.session.get(Lesson, lesson_id)
+        if record is None:
+            return jsonify(error="Lesson not found."), 404
+    user = User.find_by_sub(identity["sub"])
+    try:
+        suggestions = draft_lesson(body.get("fields"), body.get("values"), body.get("instructions", ""),
+                                   module=parent, lesson=record, **generation_options(user))
     except GenerationError as exc:
         return jsonify(error=str(exc)), 400
     return jsonify(suggestions=suggestions)
