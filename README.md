@@ -161,9 +161,29 @@ nearby module titles and positions. Switching courses updates this context befor
 you save. Uploads and lesson bodies are excluded. Only the regular form submission
 changes the module or its relationships.
 
+#### Drafting a lesson with AI
+
+In Teacher mode, choose a module and enter a title. **Draft lesson** can suggest
+an overview, main content, worked examples, exercises and estimated duration.
+Use **Draft** beside any field for a narrower request. Review the Markdown and
+any existing video links before applying replacements. Duration is estimated in
+whole minutes and applied to hours and minutes together. The untouched 30-minute
+default on a new lesson is selected for estimation. Existing or edited times
+are kept unless selected.
+
+Suggestions use current editor text, difficulty, order, tags, prerequisite and
+related lesson titles, the selected module and its course, up to 12 nearby lesson
+titles and up to 12 saved learning objectives with Bloom's levels and acceptance
+criteria. Files, personal notes and video notes are excluded. Manage objectives
+separately in the objective editor.
+
+**Apply selected** changes the form only. **Save** persists the whole lesson.
+On an existing lesson, **Save lesson content** saves only Main Content, Examples
+and Exercises. Undo changes the editor, so save again to persist a reversal.
+
 #### Structured generation for authoring
 
-Course, module and quiz drafts and Bloom's objective suggestions use `lib/generation/client.py`.
+Course, module, lesson and quiz drafts and Bloom's objective suggestions use `lib/generation/client.py`.
 After checking access, the route obtains the signed-in user's key and the
 configured model and reasoning effort through `routes.generation.generation_options`.
 Keep credentials, model choice, instructions and schemas on the server.
@@ -181,7 +201,7 @@ Catch `GenerationError` at the route boundary to show the user a short message.
 Each call uses `store=False`, a 90-second SDK timeout and no automatic retries.
 Prompts are limited to 32,000 characters. The shared context helpers allow
 24,000 characters of lesson material and 6,000 characters of prior examples.
-Output budgets are 2,048 tokens for objectives, 8,192 for quiz questions and 4,096 for course or module drafts.
+Output budgets are 2,048 tokens for objectives, 8,192 for lesson drafts or quiz questions and 4,096 for course or module drafts.
 Use a fake Responses client in tests, as in `tests/test_generation_unit.py`.
 
 #### Docker & Kubernetes
