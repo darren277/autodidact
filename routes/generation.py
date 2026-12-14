@@ -6,6 +6,7 @@ from lib.generation.client import GenerationError
 from lib.generation.course import draft_course
 from lib.generation.lesson import draft_lesson
 from lib.generation.module import draft_module
+from lib.generation.objective import draft_objective
 from models.lessons import Course, Lesson, Module
 from models.user import User
 from settings import ASSISTANT_REASONING_EFFORT, GPT_MODEL_ID
@@ -109,3 +110,26 @@ def lesson():
     except GenerationError as exc:
         return jsonify(error=str(exc)), 400
     return jsonify(suggestions=suggestions)
+
+
+@bp.post("/lessons/<int:lesson_id>/objective")
+def objective(lesson_id):
+    identity = session.get("user", {})
+    if identity.get("mode") != "teacher":
+        return jsonify(error="Switch to teacher mode to draft objectives."), 403
+    lesson = db.get_or_404(Lesson, lesson_id)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Expected an objective form."), 400
+    current = None
+    ident = body.get("objective_id")
+    if ident is not None:
+        current = next((o for o in lesson.objectives if type(ident) is int and o.id == ident), None)
+        if current is None:
+            return jsonify(error="Objective not found in this lesson."), 404
+    try:
+        result = draft_objective(lesson, current, body.get("fields"), body.get("values"),
+                                 body.get("instructions", ""), **generation_options(User.find_by_sub(identity["sub"])))
+    except GenerationError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(suggestions=result)
