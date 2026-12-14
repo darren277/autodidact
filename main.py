@@ -281,6 +281,26 @@ def audio_notes(file_name):
 def generate_audio(lesson_id):
     return generate_audio_route(lesson_id)
 
+@app.post('/api/lessons/<int:lesson_id>/content')
+def save_lesson_content(lesson_id):
+    from models.lessons import Lesson
+    from routes.curricula import _require_teacher
+    _require_teacher()
+    lesson = db.get_or_404(Lesson, lesson_id)
+    for field in ('content', 'examples', 'exercises'):
+        setattr(lesson, field, request.form[field])
+    db.session.commit()
+    return jsonify(saved=True)
+
+
+@app.post('/api/lessons/preview-markdown')
+def preview_markdown():
+    from utils.render import markdown_to_html
+    if not session.get('user'):
+        return jsonify(error="Sign in required"), 401
+    return jsonify(html=markdown_to_html(request.form.get('text', '')))
+
+
 @app.route('/preview_lesson/<lesson_id>')
 def preview_lesson(lesson_id):
     return preview_lesson_route(lesson_id)
