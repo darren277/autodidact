@@ -140,7 +140,7 @@ def test_review_run_deals_due_cards_across_decks(app, client, setup):
     while not data["done"]:
         q = data["card"]["question"]
         seen.add(q)
-        assert {o["text"] for o in data["card"]["options"]} <= (
+        assert {o["text"] for o in data["card"]["options"]} == (
             {"Columbus", "Austin", "Salt Lake City"} if q == "Ohio" else {"int", "str", "float"})
         right = next(o["key"] for o in data["card"]["options"] if o["text"] == ANSWERS[q])
         data = client.post(f"/api/quiz/{attempt_id}/answer", json={"answer": right}).get_json()

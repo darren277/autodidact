@@ -98,16 +98,12 @@ def split_lines(text):
     for line in text.split('\n'):
         line = line.strip()
         if line:
-            name = line.split(':')[0]
-            if '*' in name: name = name.replace('*', '').lstrip().rstrip()
-            try:
-                text = line.split(':')[1].rstrip()
-                current_name = name
-                dialogue.append((name, text))
-            except IndexError:
-                # Assume that the line is a continuation of the previous line
-                text = line
-                dialogue.append((current_name, text))
+            name, separator, message = line.partition(':')
+            if separator:
+                current_name = name.replace('*', '').strip()
+            else:
+                message = line
+            dialogue.append((current_name, message))
     return dialogue
 
 

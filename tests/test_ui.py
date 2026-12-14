@@ -1,0 +1,213 @@
+"""Run with uv run pytest -m ui after installing Chromium."""
+import re
+import threading
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import expect, sync_playwright
+from werkzeug.serving import make_server
+
+from database import db
+from lib.quiz.decks import import_deck_data
+from models.lessons import Course, Module, Lesson
+from models.quiz import CardReview
+
+pytestmark = pytest.mark.ui
+CAPITALS = {"Ohio": "Columbus", "Texas": "Austin", "Utah": "Salt Lake City"}
+
+
+@pytest.fixture
+def site(app, clean_db, monkeypatch):
+    monkeypatch.setitem(app.config, "WTF_CSRF_ENABLED", True)
+    server = make_server("127.0.0.1", 0, app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+@contextmanager
+def signed_in(site, request):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(base_url=site)
+        page.set_default_timeout(8000)
+        page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(site + "/")
+                   else route.abort())
+        try:
+            page.goto("/login/dev")
+            yield page
+        except Exception:
+            Path("test-results").mkdir(exist_ok=True)
+            page.screenshot(path=f"test-results/{request.node.name}.png", full_page=True)
+            raise
+        finally:
+            browser.close()
+
+
+@pytest.fixture
+def lesson(app, site):
+    with app.app_context():
+        course = Course(title="Browser course", published=True)
+        db.session.add(course)
+        db.session.flush()
+        module = Module(title="Basics", course_id=course.id)
+        db.session.add(module)
+        db.session.flush()
+        item = Lesson(title="Browser lesson", module_id=module.id, published=True,
+                      content="[Video: Demo](https://example.org/demo.mp4)")
+        db.session.add(item)
+        db.session.commit()
+        return item.id
+
+
+def test_personal_video_note_round_trip(site, lesson, request):
+    with signed_in(site, request) as page:
+        page.goto(f"/view_lesson/{lesson}")
+        box = page.locator(".video-notes")
+        expect(page.locator("video[title='Demo']")).to_be_visible()
+        box.get_by_role("textbox").fill("Remember **this**")
+        expect(box.get_by_label("Start (s)")).to_have_value("0")
+        box.get_by_role("button", name="Save note").click()
+        expect(box.get_by_role("status")).to_have_text("Note saved.")
+        page.reload()
+        expect(box.locator(".vn-private p strong")).to_have_text("this")
+        box.locator("summary").click()
+        expect(box.locator(".vn-list")).to_contain_text("0:00 – 0:05")
+        page.once("dialog", lambda dialog: dialog.accept())
+        box.get_by_role("button", name="Delete").click()
+        expect(box.locator("summary")).to_have_text("All notes (0)")
+
+
+def test_author_publish_and_read_curriculum(app, site, lesson, request):
+    with app.app_context():
+        db.session.add(Course(title="Extension", published=True))
+        db.session.commit()
+
+    with signed_in(site, request) as page:
+        page.goto("/curricula")
+        page.locator(".mode-toggle-label").click()
+        page.get_by_role("link", name="New curriculum").click()
+        page.get_by_label("Title", exact=True).fill("Draft pathway")
+        page.get_by_label("Description").fill("Start with the basics.")
+        for position, name in enumerate(("Extension", "Browser course"), 1):
+            page.get_by_label(f"Include {name}").check()
+            page.get_by_label(f"Position of {name}").fill(str(position))
+        page.get_by_role("button", name="Create", exact=True).click()
+        expect(page.locator(".badge-draft")).to_be_visible()
+        courses = page.locator(".curriculum-course-title")
+        expect(courses).to_have_text(["Extension", "Browser course"])
+
+        page.get_by_role("link", name="Edit curriculum").click()
+        page.get_by_label("Title", exact=True).fill("Published pathway")
+        page.get_by_label("Position of Extension").fill("3")
+        page.locator("input[name=published]").check()
+        page.get_by_role("button", name="Save", exact=True).click()
+        expect(courses).to_have_text(["Browser course", "Extension"])
+        expect(page.locator(".badge-draft")).to_have_count(0)
+
+        page.goto("/curricula")
+        page.locator(".mode-toggle-label").click()
+        expect(page.locator(".mode-toggle-label")).to_have_attribute("data-mode", "student")
+        page.locator(".curriculum-card").filter(has_text="Published pathway").click()
+        expect(page.get_by_role("link", name="Edit curriculum")).to_have_count(0)
+        expect(courses).to_have_text(["Browser course", "Extension"])
+        page.get_by_role("link", name="Browser lesson").first.click()
+        expect(page).to_have_url(f"{site}/view_lesson/{lesson}")
+
+
+@pytest.fixture
+def capitals(app, site):
+    with app.app_context():
+        import_deck_data("caps", {"name": "Capitals", "cards": CAPITALS})
+
+
+def start_quiz(page, mode):
+    page.goto("/quizzes")
+    page.locator(".quiz-deck-card").filter(has_text="Capitals").get_by_role(
+        "button", name=mode, exact=True).click()
+    expect(page.locator("#question")).to_have_text(re.compile("^(Ohio|Texas|Utah)$"))
+
+
+def test_multiple_choice_retry_and_summary(site, capitals, request):
+    with signed_in(site, request) as page:
+        start_quiz(page, "Multiple choice")
+        question = page.locator("#question")
+        first = question.inner_text()
+        options = page.locator("#options button")
+        options.filter(has_not_text=CAPITALS[first]).first.click()
+        expect(page.locator("#result")).to_contain_text("Not quite")
+        expect(page.locator("[data-stat=total_cards_in_deck]")).to_have_text("4")
+        pending = question.inner_text()
+        page.goto("/quizzes")
+        page.locator(".quiz-continue").filter(has_text="Capitals").click()
+        expect(question).to_have_text(pending)
+        expect(page.locator("[data-stat=total_incorrect]")).to_have_text("1")
+        # Wait for the counter even if a repeated prompt has identical text.
+        for correct in range(1, 5):
+            options.filter(has_text=CAPITALS[question.inner_text()]).click()
+            expect(page.locator("[data-stat=total_correct]")).to_have_text(str(correct))
+        expect(page.locator("#score")).to_have_text("4 of 5 answers correct (80%).")
+        expect(page.locator("#missed")).to_contain_text(first)
+        page.reload()
+        expect(page.locator("#score")).to_contain_text("80%")
+        page.goto("/quizzes")
+        expect(page.locator(".quiz-deck-card")).to_contain_text("80% of 5 answers correct")
+
+
+@pytest.mark.parametrize("miss", [False, True], ids=["remembered", "forgotten"])
+def test_spaced_review_only_due_card(app, site, capitals, request, miss):
+    with signed_in(site, request) as page:
+        start_quiz(page, "Type the answer")
+        for correct in range(1, 4):
+            answer = CAPITALS[page.locator("#question").inner_text()]
+            page.locator("#answer").fill(answer.lower())
+            page.locator("#answer").press("Enter")
+            expect(page.locator("[data-stat=total_correct]")).to_have_text(str(correct))
+        expect(page.locator("#score")).to_contain_text("100%")
+        page.goto("/quizzes")
+        panel = page.locator("#review")
+        expect(panel).to_contain_text("Nothing due right now")
+
+        # Move one deadline instead of waiting a day or mocking the scheduler.
+        with app.app_context():
+            rows = {r.card.front: r for r in CardReview.query.all()}
+            assert set(rows) == set(CAPITALS)
+            assert all(r.reps == 1 for r in rows.values())
+            rows["Ohio"].due_at = datetime.utcnow() - timedelta(minutes=1)
+            db.session.commit()
+        page.reload()
+        expect(panel).to_contain_text("1 card due")
+        panel.get_by_role("button", name="Review: Multiple choice").click()
+        expect(page.locator("#question")).to_have_text("Ohio")
+        choices = page.locator("#options button")
+        expect(choices).to_have_count(3)
+        if miss:
+            choices.filter(has_not_text="Columbus").first.click()
+            expect(page.locator("#result")).to_contain_text("Not quite")
+            choices.filter(has_text="Columbus").click()
+            expect(page.locator("[data-stat=total_correct]")).to_have_text("1")
+        choices.filter(has_text="Columbus").click()
+        score = "2 of 3 answers correct (67%)." if miss else "1 of 1 answers correct (100%)."
+        expect(page.locator("#score")).to_have_text(score)
+        page.goto("/quizzes")
+        expect(panel).to_contain_text("Nothing due right now")
+        expect(panel).to_contain_text("Next card due")
+        with app.app_context():
+            rows = {r.card.front: r for r in CardReview.query.all()}
+            ohio = rows["Ohio"]
+            delay = ohio.due_at - ohio.last_reviewed_at
+            if miss:
+                # Same-run retries must not advance the schedule.
+                assert ohio.reps == 0 and ohio.lapses == 1
+                assert delay == timedelta(minutes=10)
+            else:
+                assert ohio.reps == 2 and ohio.lapses == 0
+                assert delay == timedelta(days=3)
+            assert rows["Texas"].reps == rows["Utah"].reps == 1

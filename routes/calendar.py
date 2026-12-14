@@ -3,6 +3,7 @@ from datetime import datetime
 import json
 from models.user import CalendarEvent, User
 from database import db
+from lib import calendar_sync
 
 # CALENDAR ROUTES #
 
@@ -246,198 +247,75 @@ def get_event_types():
     })
 
 
-def sync_push_route():
-    print("SYNC PUSH: Endpoint hit")
-    user = session.get('user', None)
-    if not user:
-        print("SYNC PUSH: User not authenticated")
-        return jsonify({'error': 'User not authenticated'}), 401
-    from models.user import User, CalendarEvent
-    user_obj = User.find_by_sub(user['sub'])
-    print(f"SYNC PUSH: user_obj={user_obj}")
-    if not user_obj or not user_obj.google_calendar_id:
-        print("SYNC PUSH: Google Calendar not set up for this user.")
-        return jsonify({'error': 'Google Calendar is not connected. Connect it in Settings.', 'reconnect': True}), 409
+def _pull_events(user, events):
+    def find(user_id, remote_id):
+        return CalendarEvent.query.filter_by(user_id=user_id, google_event_id=remote_id).first()
 
-    service, error = _google_service(user_obj)
+    def add(**fields):
+        db.session.add(CalendarEvent(**fields))
+
+    response = events.list(calendarId=user.google_calendar_id, singleEvents=True).execute()
+    counts = calendar_sync.reconcile(response.get("items", []), user_id=user.id, find=find, add=add)
+    db.session.commit()
+    return counts
+
+
+def _push_events(user, events, *, recreate_missing):
+    calendar_id = user.google_calendar_id
+
+    def update(remote_id, body):
+        return events.update(calendarId=calendar_id, eventId=remote_id, body=body).execute()
+
+    def insert(body):
+        return events.insert(calendarId=calendar_id, body=body).execute()
+
+    created = updated = 0
+    for event in CalendarEvent.query.filter_by(user_id=user.id).all():
+        try:
+            new_id = calendar_sync.push_event(event, update=update, insert=insert,
+                                              recreate_missing=recreate_missing)
+        except Exception:
+            current_app.logger.exception("Could not sync calendar event %s", event.id)
+            continue
+        if new_id is None:
+            updated += 1
+        else:
+            event.google_event_id = new_id
+            db.session.commit()
+            created += 1
+    return created, updated
+
+
+def _sync(*, pull, push):
+    account = session.get("user")
+    if not account:
+        return jsonify(error="User not authenticated"), 401
+    user = User.find_by_sub(account["sub"])
+    if not user or not user.google_calendar_id:
+        return jsonify(error="Google Calendar is not connected. Connect it in Settings.", reconnect=True), 409
+    service, error = _google_service(user)
     if error:
         return error
-    calendar_id = user_obj.google_calendar_id
 
-    events = CalendarEvent.query.filter_by(user_id=user_obj.id).all()
-    print(f"SYNC PUSH: Found {len(events)} events to push")
-    pushed, updated = 0, 0
-    for event in events:
-        print(f"SYNC PUSH: Processing event {event.id} - {event.title}")
-        body = {
-            'summary': event.title,
-            'description': event.description or '',
-            'start': {'dateTime': event.start_datetime.isoformat(), 'timeZone': 'UTC'},
-            'end': {'dateTime': event.end_datetime.isoformat() if event.end_datetime else event.start_datetime.isoformat(), 'timeZone': 'UTC'},
-            'location': event.location or '',
-        }
-        try:
-            if event.google_event_id:
-                try:
-                    print(f"SYNC PUSH: Updating Google event {event.google_event_id}")
-                    service.events().update(calendarId=calendar_id, eventId=event.google_event_id, body=body).execute()
-                    updated += 1
-                except Exception as e:
-                    # If 404, create new event
-                    if hasattr(e, 'resp') and getattr(e.resp, 'status', None) == 404:
-                        print(f"Event not found in Google Calendar, creating new event for {event.title}")
-                        created = service.events().insert(calendarId=calendar_id, body=body).execute()
-                        event.google_event_id = created['id']
-                        db.session.commit()
-                        pushed += 1
-                    else:
-                        print(f'Error syncing event {event.title}: {e}')
-            else:
-                print("SYNC PUSH: Creating new Google event")
-                created = service.events().insert(calendarId=calendar_id, body=body).execute()
-                event.google_event_id = created['id']
-                db.session.commit()
-                pushed += 1
-        except Exception as e:
-            print(f'Error syncing event {event.title}: {e}')
-    print(f"SYNC PUSH: Done. {pushed} created, {updated} updated.")
-    return jsonify({'message': f'Push complete: {pushed} created, {updated} updated.'}), 200
+    events = service.events()
+    if pull:
+        pulled, updated_pull = _pull_events(user, events)
+        if not push:
+            return jsonify(message=f"Pull complete: {pulled} created, {updated_pull} updated."), 200
+    pushed, updated_push = _push_events(user, events, recreate_missing=not pull)
+    if not pull:
+        return jsonify(message=f"Push complete: {pushed} created, {updated_push} updated."), 200
+    return jsonify(message=f"Two-way sync complete: {pulled} pulled, {updated_pull} updated from Google; "
+                           f"{pushed} pushed, {updated_push} updated to Google."), 200
+
+
+def sync_push_route():
+    return _sync(pull=False, push=True)
 
 
 def sync_pull_route():
-    print("SYNC PULL: Endpoint hit")
-    user = session.get('user', None)
-    if not user:
-        print("SYNC PULL: User not authenticated")
-        return jsonify({'error': 'User not authenticated'}), 401
-    from models.user import User, CalendarEvent
-    user_obj = User.find_by_sub(user['sub'])
-    print(f"SYNC PULL: user_obj={user_obj}")
-    if not user_obj or not user_obj.google_calendar_id:
-        print("SYNC PULL: Google Calendar not set up for this user.")
-        return jsonify({'error': 'Google Calendar is not connected. Connect it in Settings.', 'reconnect': True}), 409
-
-    service, error = _google_service(user_obj)
-    if error:
-        return error
-    calendar_id = user_obj.google_calendar_id
-
-    from dateutil.parser import parse as dtparse
-
-    events_result = service.events().list(calendarId=calendar_id, singleEvents=True).execute()
-    google_events = events_result.get('items', [])
-    print(f"SYNC PULL: Found {len(google_events)} Google events to pull")
-    pulled, updated = 0, 0
-    for g_event in google_events:
-        if g_event.get('status') == 'cancelled':
-            continue
-        g_id = g_event['id']
-        app_event = CalendarEvent.query.filter_by(user_id=user_obj.id, google_event_id=g_id).first()
-        start = g_event['start'].get('dateTime') or g_event['start'].get('date')
-        end = g_event['end'].get('dateTime') or g_event['end'].get('date')
-        start_dt = dtparse(start)
-        end_dt = dtparse(end) if end else None
-        if app_event:
-            app_event.title = g_event.get('summary', '')
-            app_event.description = g_event.get('description', '')
-            app_event.start_datetime = start_dt
-            app_event.end_datetime = end_dt
-            app_event.location = g_event.get('location', '')
-            updated += 1
-        else:
-            new_event = CalendarEvent(
-                user_id=user_obj.id,
-                title=g_event.get('summary', ''),
-                description=g_event.get('description', ''),
-                start_datetime=start_dt,
-                end_datetime=end_dt,
-                location=g_event.get('location', ''),
-                event_type='study_session',
-                google_event_id=g_id
-            )
-            db.session.add(new_event)
-            pulled += 1
-    db.session.commit()
-    print(f"SYNC PULL: Done. {pulled} created, {updated} updated.")
-    return jsonify({'message': f'Pull complete: {pulled} created, {updated} updated.'}), 200
+    return _sync(pull=True, push=False)
 
 
 def sync_twoway_route():
-    print("SYNC TWO-WAY: Endpoint hit")
-    user = session.get('user', None)
-    if not user:
-        print("SYNC TWO-WAY: User not authenticated")
-        return jsonify({'error': 'User not authenticated'}), 401
-    from models.user import User, CalendarEvent
-    user_obj = User.find_by_sub(user['sub'])
-    print(f"SYNC TWO-WAY: user_obj={user_obj}")
-    if not user_obj or not user_obj.google_calendar_id:
-        print("SYNC TWO-WAY: Google Calendar not set up for this user.")
-        return jsonify({'error': 'Google Calendar is not connected. Connect it in Settings.', 'reconnect': True}), 409
-
-    # --- Pull ---
-    service, error = _google_service(user_obj)
-    if error:
-        return error
-    calendar_id = user_obj.google_calendar_id
-    events_result = service.events().list(calendarId=calendar_id, singleEvents=True).execute()
-    google_events = events_result.get('items', [])
-    print(f"SYNC TWO-WAY: Found {len(google_events)} Google events to pull")
-    pulled, updated_pull = 0, 0
-    from dateutil.parser import parse as dtparse
-    for g_event in google_events:
-        if g_event.get('status') == 'cancelled':
-            continue
-        g_id = g_event['id']
-        app_event = CalendarEvent.query.filter_by(user_id=user_obj.id, google_event_id=g_id).first()
-        start = g_event['start'].get('dateTime') or g_event['start'].get('date')
-        end = g_event['end'].get('dateTime') or g_event['end'].get('date')
-        start_dt = dtparse(start)
-        end_dt = dtparse(end) if end else None
-        if app_event:
-            app_event.title = g_event.get('summary', '')
-            app_event.description = g_event.get('description', '')
-            app_event.start_datetime = start_dt
-            app_event.end_datetime = end_dt
-            app_event.location = g_event.get('location', '')
-            updated_pull += 1
-        else:
-            new_event = CalendarEvent(
-                user_id=user_obj.id,
-                title=g_event.get('summary', ''),
-                description=g_event.get('description', ''),
-                start_datetime=start_dt,
-                end_datetime=end_dt,
-                location=g_event.get('location', ''),
-                event_type='study_session',
-                google_event_id=g_id
-            )
-            db.session.add(new_event)
-            pulled += 1
-    db.session.commit()
-
-    # --- Push ---
-    events = CalendarEvent.query.filter_by(user_id=user_obj.id).all()
-    print(f"SYNC TWO-WAY: Found {len(events)} app events to push")
-    pushed, updated_push = 0, 0
-    for event in events:
-        body = {
-            'summary': event.title,
-            'description': event.description or '',
-            'start': {'dateTime': event.start_datetime.isoformat(), 'timeZone': 'UTC'},
-            'end': {'dateTime': event.end_datetime.isoformat() if event.end_datetime else event.start_datetime.isoformat(), 'timeZone': 'UTC'},
-            'location': event.location or '',
-        }
-        try:
-            if event.google_event_id:
-                service.events().update(calendarId=calendar_id, eventId=event.google_event_id, body=body).execute()
-                updated_push += 1
-            else:
-                created = service.events().insert(calendarId=calendar_id, body=body).execute()
-                event.google_event_id = created['id']
-                db.session.commit()
-                pushed += 1
-        except Exception as e:
-            print(f'Error syncing event {event.title}: {e}')
-    print(f"SYNC TWO-WAY: Done. {pulled} pulled, {updated_pull} updated from Google; {pushed} pushed, {updated_push} updated to Google.")
-    return jsonify({'message': f'Two-way sync complete: {pulled} pulled, {updated_pull} updated from Google; {pushed} pushed, {updated_push} updated to Google.'}), 200
+    return _sync(pull=True, push=True)

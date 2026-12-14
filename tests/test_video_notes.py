@@ -7,6 +7,8 @@ from models.lessons import Course, Module, Lesson, VideoNote
 from models.user import User
 from routes.video_notes import bp
 
+pytestmark = pytest.mark.integration
+
 URL = "/api/lessons/1/video-notes?video=" + "a" * 64
 
 

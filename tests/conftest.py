@@ -22,7 +22,11 @@ def app():
 
     import sqlalchemy as sa
     from flask_migrate import upgrade
+    import fakeredis
+    import main
     from main import app as flask_app
+    # Both the tutor and the quiz blueprint must stay off the developer's Redis.
+    main.r = flask_app.extensions["redis"] = fakeredis.FakeRedis()
     from database import db
     flask_app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
     with flask_app.app_context():
@@ -48,3 +52,12 @@ def clean_db(app):
         db.session.execute(sa.text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
         db.session.commit()
     yield
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items):
+    """Classify by the full fixture dependency graph, including indirect client fixtures."""
+    for item in items:
+        if item.get_closest_marker("ui") or item.get_closest_marker("integration"):
+            continue
+        item.add_marker(pytest.mark.integration if "app" in item.fixturenames else pytest.mark.unit)

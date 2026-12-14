@@ -17,3 +17,8 @@ lib/tts/dramatic_narrative.wav
 
 lib/apis/token.json
 lib/apis/google-credentials.json
+
+.coverage
+.coverage.*
+test-results/
+htmlcov/

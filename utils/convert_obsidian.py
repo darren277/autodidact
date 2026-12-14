@@ -53,9 +53,6 @@ def parse_cornell_markdown(markdown_text: str):
     in_left_column = False
     in_right_column = False
 
-    # We'll store the text that belongs to the current callout chunk here
-    current_part = None
-
     # A small helper to decide the color category from the callout type
     def get_color_category(callout_type: str):
         if callout_type == "question":
@@ -119,22 +116,8 @@ def parse_cornell_markdown(markdown_text: str):
 
         # 4) Look for a callout that starts with ">> [!something]"
         if line.strip().startswith(">> [!"):
-            # if we were already capturing a part, push it into the section
-            if current_part and current_section is not None:
-                current_section["parts"].append(current_part)
-
-            # parse the callout type: question, note, etc.
-            # e.g. ">> [!question]" => question
-            if line.strip().startswith(">> [!question]"):
-                callout_type = "question"
-            elif line.strip().startswith(">> [!idea]"):
-                callout_type = "idea"
-            elif line.strip().startswith(">> [!event]"):
-                callout_type = "event"
-            elif line.strip().startswith(">> [!note]"):
-                callout_type = "note"
-            else:
-                callout_type = "unknown"
+            # The exporter uses title case, while hand-written callouts often use lowercase.
+            callout_type = line.strip().removeprefix(">> [!").partition("]")[0].lower()
 
             # Initialize a new part
             current_part = {
@@ -184,8 +167,10 @@ def parse_cornell_markdown(markdown_text: str):
                 main_text_buffer.append(nxt.lstrip("> "))  # remove leading > if present
                 i += 1
 
-            # assign the main text
+            # Store each cell in its own section before reading another heading.
             current_part["main"] = "\n".join(main_text_buffer).strip()
+            if current_section is not None:
+                current_section["parts"].append(current_part)
             continue
 
         # 5) Look for summary
@@ -212,9 +197,6 @@ def parse_cornell_markdown(markdown_text: str):
 
     # if there's a leftover current_section with parts, append it
     if current_section and current_section.get("parts"):
-        # if we were capturing a part not appended yet
-        if current_part:
-            current_section["parts"].append(current_part)
         data["sections"].append(current_section)
 
     return data
@@ -228,6 +210,8 @@ def merge_adjacent_cells(parsed):
     new_structure = dict(date=parsed['date'], topic=parsed['topic'], sections=[])
     for section in parsed['sections']:
         new_section = dict(parts=[], summary=section['summary'])
+        if len(section['parts']) % 2:
+            raise ValueError("Missing details for the final cue in section " + str(len(new_structure['sections']) + 1))
         for i in range(0, len(section['parts']), 2):
             thing = dict(
                 lm=section['parts'][i]['main'],

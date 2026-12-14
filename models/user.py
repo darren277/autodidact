@@ -154,53 +154,18 @@ class User(UserMixin, db.Model):
         return [p for p in self.progress_records if p.is_completed]
     
     def get_completion_stats(self):
-        """Get overall completion statistics"""
-        total_lessons = len(self.progress_records)
-        completed_lessons = len(self.get_completed_lessons())
-        
-        if total_lessons == 0:
-            return {
-                'total_lessons': 0,
-                'completed_lessons': 0,
-                'completion_percentage': 0,
-                'total_time_spent': 0
-            }
-        
-        total_time_spent = sum(p.time_spent_minutes for p in self.progress_records)
-        
-        return {
-            'total_lessons': total_lessons,
-            'completed_lessons': completed_lessons,
-            'completion_percentage': int((completed_lessons / total_lessons) * 100),
-            'total_time_spent': total_time_spent
-        }
-    
+        from lib.edu.dashboard import completion_stats
+        return completion_stats(self.progress_records)
+
     def get_next_recommended_lesson(self):
-        """Get the next recommended lesson for the user"""
-        from models.lessons import UserProgress, Lesson
-        
-        # First, try to find an incomplete lesson that the user has started
-        in_progress = UserProgress.query.filter_by(
-            user_id=self.id
-        ).filter(
-            UserProgress.is_completed == False,
-            UserProgress.percentage_completed > 0
-        ).order_by(UserProgress.last_accessed.desc()).first()
-        
-        if in_progress:
-            return in_progress.lesson
-        
-        # If no in-progress lessons, find the next unstarted lesson
-        # Get all lesson IDs that the user has progress for
-        user_lesson_ids = [p.lesson_id for p in self.progress_records]
-        
-        # Find the first lesson that the user hasn't started
-        next_lesson = Lesson.query.filter(
-            ~Lesson.id.in_(user_lesson_ids) if user_lesson_ids else True
-        ).order_by(Lesson.id).first()
-        
-        return next_lesson
-    
+        from lib.edu.dashboard import recommended_lesson
+        from models.lessons import Lesson
+
+        def first_unstarted(started_ids):
+            return Lesson.query.filter(~Lesson.id.in_(started_ids)).order_by(Lesson.id).first()
+
+        return recommended_lesson(self.progress_records, first_unstarted)
+
     def get_chat_history(self, lesson_id):
         """Get chat for a specific lesson"""
         from models.lessons import Chat

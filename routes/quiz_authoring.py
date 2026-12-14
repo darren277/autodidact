@@ -23,14 +23,13 @@ from sqlalchemy import func
 
 from database import db
 from lib.quiz import generate
-from lib.quiz.generate import LETTERS, GenerationError
+from lib.quiz.authoring import LETTERS, can_edit, edited_question, publish_draft, update_details
+from lib.quiz.generate import GenerationError
 from models.quiz import Deck, DeckCard, QuizAnswer, front_key
 from models.user import User
 from settings import ASSISTANT_REASONING_EFFORT, GPT_MODEL_ID
 
 bp = Blueprint('quiz_authoring', __name__)
-
-EDITABLE_SOURCES = ('generated', 'manual')
 
 
 def _user() -> User:
@@ -40,13 +39,6 @@ def _user() -> User:
 def _require_teacher():
     if session.get('user', {}).get('mode') != 'teacher':
         abort(403)
-
-
-def can_edit(deck: Deck, user: User, mode: str | None) -> bool:
-    """Teachers edit their own drafts and any published generated/manual deck."""
-    if mode != 'teacher' or deck.source not in EDITABLE_SOURCES:
-        return False
-    return deck.owner_id == user.id or (deck.owner_id is None and deck.status == 'published')
 
 
 def _editable_deck(slug) -> tuple[Deck, User]:
@@ -139,14 +131,12 @@ def edit(slug):
 @bp.post('/quizzes/<slug>/edit')
 def update_deck(slug):
     deck, _ = _editable_deck(slug)
-    name = ' '.join(request.form.get('name', '').split())
-    if not name:
-        flash("The quiz needs a name.", 'error')
+    try:
+        update_details(deck, name=request.form.get('name', ''), description=request.form.get('description', ''),
+                       subject_code=request.form.get('subject_code'))
+    except ValueError as exc:
+        flash(str(exc), 'error')
     else:
-        deck.name = name[:200]
-        deck.description = request.form.get('description', '').strip()
-        if 'subject_code' in request.form:
-            deck.subject_code = request.form['subject_code'].strip()[:50] or None
         db.session.commit()
         flash("Saved.", 'success')
     return redirect(url_for('quiz_authoring.edit', slug=slug))
@@ -163,27 +153,25 @@ def _own_card(deck, card_id) -> DeckCard:
 def update_card(slug, card_id):
     deck, _ = _editable_deck(slug)
     card = _own_card(deck, card_id)
-    question = ' '.join(request.form.get('question', '').split())
-    choices = {k: ' '.join(request.form.get(f'choice_{k}', '').split()) for k in LETTERS}
-    correct = sorted({c for c in request.form.getlist('correct') if c in LETTERS})
-    explanation = ' '.join(request.form.get('explanation', '').split())
-
     anchor = url_for('quiz_authoring.edit', slug=slug) + f'#card-{card.id}'
-    if not question or not all(choices.values()):
-        flash("A question needs its text and all four options.", 'error')
+    form = request.form
+    try:
+        edit = edited_question(
+            form.get('question', ''), {k: form.get(f'choice_{k}', '') for k in LETTERS},
+            form.getlist('correct'), form.get('explanation', ''),
+        )
+    except ValueError as exc:
+        flash(str(exc), 'error')
         return redirect(anchor)
-    if not correct:
-        flash("Mark at least one option as correct.", 'error')
-        return redirect(anchor)
-    key = front_key(question)
+    key = front_key(edit.question)
     clash = DeckCard.query.filter(DeckCard.deck_id == deck.id, DeckCard.front_key == key,
                                   DeckCard.id != card.id).first()
     if clash:
         flash("Another question in this quiz already has that text.", 'error')
         return redirect(anchor)
 
-    card.front, card.front_key = question, key
-    card.choices, card.correct, card.explanation = choices, correct, explanation
+    card.front, card.front_key = edit.question, key
+    card.choices, card.correct, card.explanation = edit.choices, edit.correct, edit.explanation
     db.session.commit()
     flash("Question saved.", 'success')
     return redirect(anchor)
@@ -205,14 +193,12 @@ def remove_card(slug, card_id):
 @bp.post('/quizzes/<slug>/publish')
 def publish(slug):
     deck, _ = _editable_deck(slug)
-    if not deck.is_draft:
-        return redirect(url_for('quiz_authoring.edit', slug=slug))
-    if not deck.active_cards():
-        flash("Add at least one question before publishing.", 'error')
-        return redirect(url_for('quiz_authoring.edit', slug=slug))
-    deck.status, deck.owner_id = 'published', None
-    db.session.commit()
-    flash("Published: everyone can take this quiz now.", 'success')
+    try:
+        if publish_draft(deck):
+            db.session.commit()
+            flash("Published: everyone can take this quiz now.", 'success')
+    except ValueError as exc:
+        flash(str(exc), 'error')
     return redirect(url_for('quiz_authoring.edit', slug=slug))
 
 

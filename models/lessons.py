@@ -423,26 +423,13 @@ class UserProgress(db.Model):
         return progress
     
     def mark_completed(self, percentage=100):
-        """Mark the lesson as completed"""
-        self.is_completed = True
-        self.percentage_completed = percentage
-        self.completion_date = datetime.utcnow()
-        self.last_accessed = datetime.utcnow()
+        from lib.edu.lesson_management import apply_progress
+        apply_progress(self, percentage, now=datetime.utcnow(), completing=True)
         db.session.commit()
-    
+
     def update_progress(self, percentage, time_spent_minutes=None):
-        """Update progress percentage and optionally time spent"""
-        self.percentage_completed = max(0, min(100, percentage))  # Ensure 0-100 range
-        self.last_accessed = datetime.utcnow()
-        
-        if time_spent_minutes is not None:
-            self.time_spent_minutes = time_spent_minutes
-        
-        # Auto-mark as completed if percentage reaches 100
-        if self.percentage_completed >= 100:
-            self.is_completed = True
-            self.completion_date = datetime.utcnow()
-        
+        from lib.edu.lesson_management import apply_progress
+        apply_progress(self, percentage, now=datetime.utcnow(), minutes=time_spent_minutes)
         db.session.commit()
 
 

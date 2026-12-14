@@ -1,0 +1,87 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  javascript:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: node --test "tests/**/*.test.cjs"
+
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: autoci
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U autoci -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_USER: autoci
+      POSTGRES_PASS: local_ci_only
+      TEST_POSTGRES_DB: autodidact_test
+      ENABLE_DEV_LOGIN: 'True'
+      UV_PYTHON: '3.13'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Install locked dependencies
+        id: deps
+        run: uv sync --locked
+      - name: Unit tests
+        id: unit
+        run: uv run --locked coverage run -m pytest -m unit -q --junitxml=test-results/unit.xml
+      - name: Unit coverage (38% minimum)
+        if: "!cancelled() && steps.unit.outcome == 'success'"
+        run: |
+          uv run --locked coverage xml -o test-results/unit-coverage.xml
+          uv run --locked coverage report --fail-under=38
+      - name: Integration tests
+        id: integration
+        if: "!cancelled() && steps.deps.outcome == 'success'"
+        run: uv run --locked coverage run --append -m pytest -m integration -q --junitxml=test-results/integration.xml
+      - name: Combined Python coverage (80% minimum)
+        if: "!cancelled() && steps.unit.outcome == 'success' && steps.integration.outcome == 'success'"
+        run: |
+          uv run --locked coverage xml -o test-results/coverage.xml
+          uv run --locked coverage html -d test-results/html
+          uv run --locked coverage report --fail-under=80
+      - name: Chromium UI tests
+        if: "!cancelled() && steps.deps.outcome == 'success'"
+        run: |
+          uv run --locked playwright install --with-deps --only-shell chromium
+          uv run --locked pytest -m ui -q --junitxml=test-results/ui.xml
+      - uses: actions/upload-artifact@v7
+        if: "!cancelled()"
+        with:
+          name: test-results
+          path: test-results/
+          retention-days: 14
+          if-no-files-found: warn

@@ -9,16 +9,15 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass
 
 from openai import OpenAI
 
 from database import db
+from lib.quiz.authoring import LETTERS, Question
 from models.quiz import DeckCard, front_key
 
 logger = logging.getLogger(__name__)
 
-LETTERS = ("A", "B", "C", "D")
 MIN_COUNT, MAX_COUNT, DEFAULT_COUNT = 3, 15, 8
 MAX_LESSON_CHARS = 24_000  # plenty for a lesson; keeps one request small
 
@@ -70,14 +69,6 @@ SCHEMA = {
 
 class GenerationError(Exception):
     """Generation failed; the message is safe to show the teacher."""
-
-
-@dataclass
-class Question:
-    question: str
-    choices: dict[str, str]
-    correct: list[str]
-    explanation: str
 
 
 def lesson_text(lesson) -> str:

@@ -36,6 +36,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "coverage>=7.18.0",
+    "fakeredis[lua]>=2.41.0",
+    "playwright>=1.66.0",
     "pytest>=8",
 ]
 # Linux-only production server (gunicorn + gevent), used by `make g` and the Dockerfile.
@@ -52,3 +55,19 @@ testpaths = ["tests"]
 # importlib mode + project root on the path, so `import main` is the app, not tests/main.py.
 pythonpath = ["."]
 addopts = "--import-mode=importlib"
+
+markers = [
+    "unit: isolated test with no application fixture",
+    "integration: application or database test",
+    "ui: live browser test",
+]
+filterwarnings = ["error::pytest.PytestReturnNotNoneWarning"]
+
+[tool.coverage.run]
+source = ["."]
+omit = ["tests/*", "migrations/*", ".venv/*", "manage.py", "settings.py", "logger.py", "database.py", "wsgi.py"]
+
+[tool.coverage.report]
+include_namespace_packages = true
+precision = 2
+show_missing = true
