@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
+{% set tour = page_tour() if user else none %}
 <head>
+    {% if tour %}<link rel="stylesheet" href="{{ url_for('static', filename='css/onboarding.css') }}">{% endif %}
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -19,12 +21,12 @@
             {% if user %}
                 <div class="mode-toggle">
                     <input type="checkbox" id="mode-toggle" class="mode-toggle-input">
-                    <label for="mode-toggle" class="mode-toggle-label" data-mode="{{ user.mode }}">
+                    <label for="mode-toggle" data-tour="mode" class="mode-toggle-label" data-mode="{{ user.mode }}">
                         <span class="mode-toggle-label-text">{{ user.mode | capitalize }}</span>
                     </label>
                 </div>
                 <a href="{{ url_for('profile') }}">Profile</a>
-                <a href="{{ url_for('settings') }}">Settings</a>
+                <a data-tour="settings" href="{{ url_for('settings') }}">Settings</a>
                 <a href="{{ url_for('logout') }}">Logout</a>
             {% else %}
                 <a href="{{ url_for('login') }}">Login or Signup</a>
@@ -56,7 +58,7 @@
 
                 <div class="side-menu-section">
                     <div class="side-menu-section-title">Learning Tools</div>
-                    <li><a href="{{ url_for('curricula.index') }}" class="{% if active_page == 'curricula' %}active{% endif %}">Curricula</a></li>
+                    <li><a data-tour="curricula" href="{{ url_for('curricula.index') }}" class="{% if active_page == 'curricula' %}active{% endif %}">Curricula</a></li>
                     <li><a href="{{ url_for('calendar') }}" class="{% if active_page == 'calendar' %}active{% endif %}">Calendar</a></li>
                     <li><a href="{{ url_for('quiz.index') }}" class="{% if active_page == 'quizzes' %}active{% endif %}">Quizzes</a></li>
                     <li><a href="{{ url_for('practice') }}" class="{% if active_page == 'practice' %}active{% endif %}">Practice</a></li>
@@ -81,6 +83,7 @@
     {% endif %}
 
     <main>
+        {% if tour %}{% include "onboarding.html" %}{% endif %}
         <div class="breadcrumb">
             <span><a href="{{ url_for('index') }}">Home</a></span>
             {% block breadcrumb %}{% endblock %}
@@ -110,6 +113,7 @@
         </div>
     </main>
 
+    {% if tour %}<script defer src="{{ url_for('static', filename='js/onboarding.js') }}"></script>{% endif %}
     {% block scripts %}
     <!-- Any page-specific scripts can be included here -->
     {% endblock %}
