@@ -10,6 +10,7 @@ from models.curriculum import (course_prerequisite, lesson_prerequisite, module_
                                prerequisites_relationship)
 
 class Lesson(db.Model):
+    instructor_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(100))
     content = db.Column(db.Text)
@@ -105,6 +106,21 @@ class Lesson(db.Model):
             return []
 
 
+class VideoNote(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    lesson_id = db.Column(db.Integer, db.ForeignKey("lesson.id", ondelete="CASCADE"), nullable=False)
+    video_key = db.Column(db.String(64), nullable=False)
+    author_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+    shared = db.Column(db.Boolean, nullable=False)
+    start_ms = db.Column(db.Integer, nullable=False)
+    end_ms = db.Column(db.Integer, nullable=False)
+    body = db.Column(db.Text, nullable=False)
+    __table_args__ = (
+        db.CheckConstraint("start_ms >= 0 AND end_ms > start_ms", name="valid_interval"),
+        db.Index("ix_video_note_lookup", "lesson_id", "video_key", "start_ms"),
+    )
+
+
 class Module(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(100))
@@ -181,6 +197,7 @@ class Module(db.Model):
 
 
 class Course(db.Model):
+    instructor_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(100))
     description = db.Column(db.Text)

@@ -82,6 +82,8 @@ from routes.quiz import bp as quiz_bp  # noqa: E402
 app.register_blueprint(quiz_bp)
 from routes.mastery import bp as mastery_bp  # noqa: E402
 app.register_blueprint(mastery_bp)
+from routes.video_notes import bp as video_notes_bp
+app.register_blueprint(video_notes_bp)
 from routes.quiz_authoring import bp as quiz_authoring_bp  # noqa: E402
 app.register_blueprint(quiz_authoring_bp)
 from routes.curricula import bp as curricula_bp  # noqa: E402
@@ -280,6 +282,26 @@ def audio_notes(file_name):
 @app.route('/generate_audio/<lesson_id>')
 def generate_audio(lesson_id):
     return generate_audio_route(lesson_id)
+
+@app.post('/api/lessons/<int:lesson_id>/content')
+def save_lesson_content(lesson_id):
+    from models.lessons import Lesson
+    from routes.curricula import _require_teacher
+    _require_teacher()
+    lesson = db.get_or_404(Lesson, lesson_id)
+    for field in ('content', 'examples', 'exercises'):
+        setattr(lesson, field, request.form[field])
+    db.session.commit()
+    return jsonify(saved=True)
+
+
+@app.post('/api/lessons/preview-markdown')
+def preview_markdown():
+    from utils.render import markdown_to_html
+    if not session.get('user'):
+        return jsonify(error="Sign in required"), 401
+    return jsonify(html=markdown_to_html(request.form.get('text', '')))
+
 
 @app.route('/preview_lesson/<lesson_id>')
 def preview_lesson(lesson_id):
