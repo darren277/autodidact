@@ -21,4 +21,6 @@ def test_dashboard(app, client, clean_db):
         user.update_lesson_progress(second.id, 60, time_spent_minutes=20)
         assert user.get_next_recommended_lesson() == second
         assert user.get_completion_stats()["completed_lessons"] == 1
-    assert client.get("/dashboard").status_code == 200
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert "Variables" in response.get_data(as_text=True)
