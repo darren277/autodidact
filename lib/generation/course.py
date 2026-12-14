@@ -1,7 +1,8 @@
 """Generate editable syllabus suggestions from the current course form."""
 import json
 
-from lib.generation.client import GenerationError, GenerationTask, generate_json
+from lib.generation.client import GenerationTask, generate_json
+from lib.generation.forms import bounded_text, clean_suggestions, form_context
 
 TEXT_LIMITS = {"description": 1500, "rationale": 2000, "overview": 12000}
 LIST_LIMITS = {"objectives": 8, "requirements": 6}
@@ -32,65 +33,13 @@ estimated_hours: a positive whole number for total study time including practice
 )
 
 
-def _text(value, limit):
-    if not isinstance(value, str) or len(value) > limit or "\x00" in value:
-        raise GenerationError(f"Use text of at most {limit:,} characters per entry.")
-    return value.strip()
-
-
-def _context(values):
-    if not isinstance(values, dict):
-        raise GenerationError("Provide the current course fields.")
-    context = {"title": _text(values.get("title", ""), 100)}
-    if not context["title"]:
-        raise GenerationError("Enter a course title first.")
-    for key in (*TEXT_LIMITS, "code", "subject_code", "term", "credits", "estimated_hours"):
-        context[key] = _text(values.get(key, ""), 16000 if key in TEXT_LIMITS else 50)
-    for key in (*LIST_LIMITS, "prerequisite_courses"):
-        items = values.get(key, [])
-        if not isinstance(items, list) or len(items) > 100:
-            raise GenerationError("Provide at most 100 entries in each course list.")
-        context[key] = [text for item in items if (text := _text(item, 1000))]
-    return context
-
-
-def _clean(data, context):
-    result = {}
-    invalid = "Some suggestions were unusable. Try again with more specific guidance."
-    for key, value in data.items():
-        if key in LIST_LIMITS:
-            if len(value) > LIST_LIMITS[key]:
-                raise GenerationError(invalid)
-            seen = {" ".join(item.split()).casefold() for item in context[key]}
-            items = []
-            for item in value:
-                if not isinstance(item, str) or len(item) > 500 or "\x00" in item:
-                    raise GenerationError(invalid)
-                item = " ".join(item.split())
-                if item and item.casefold() not in seen:
-                    items.append(item)
-                    seen.add(item.casefold())
-            if items:
-                result[key] = items
-        elif key == "estimated_hours":
-            if not 1 <= value <= 2147483647:
-                raise GenerationError(invalid)
-            result[key] = value
-        else:
-            if not value.strip() or len(value) > TEXT_LIMITS[key] or "\x00" in value:
-                raise GenerationError(invalid)
-            result[key] = value.strip()
-    if not result:
-        raise GenerationError("No new suggestions. Try different guidance or another field.")
-    return result
-
-
 def draft_course(fields, values, instructions="", *, modules=(), curricula=(), **options):
     task = TASK.for_fields(fields)
-    context = _context(values)
+    context = form_context("course", values, TEXT_LIMITS, ("code", "subject_code", "term", "credits", "estimated_hours"),
+                           (*LIST_LIMITS, "prerequisite_courses"))
     prompt = json.dumps({
         "requested_fields": task.schema["required"],
-        "author_guidance": _text(instructions, 1500),
+        "author_guidance": bounded_text(instructions, 1500),
         "course": context, "existing_modules": list(modules), "curricula": list(curricula),
     }, ensure_ascii=False)
-    return _clean(generate_json(task, prompt, **options), context)
+    return clean_suggestions(generate_json(task, prompt, **options), context, TEXT_LIMITS, LIST_LIMITS)
