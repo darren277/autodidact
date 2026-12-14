@@ -132,6 +132,8 @@ class AuthoringFile(db.Model):
 
 
 class Module(db.Model):
+    difficulty = db.Column(db.String(20), default='beginner')
+    tags = db.Column(db.JSON, default=list)
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(100))
     description = db.Column(db.Text)
@@ -162,6 +164,8 @@ class Module(db.Model):
             'overview': self.overview,
             'resources': self.resources,
             'assessment': self.assessment,
+            'difficulty': self.difficulty,
+            'tags': self.tags or [],
             'learning_outcomes': self.get_learning_outcomes(),
             'featured_image': self.featured_image,
             'attachments': self.get_attachments(),
