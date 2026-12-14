@@ -89,6 +89,8 @@ from routes.quiz_authoring import bp as quiz_authoring_bp  # noqa: E402
 app.register_blueprint(quiz_authoring_bp)
 from routes.curricula import bp as curricula_bp  # noqa: E402
 app.register_blueprint(curricula_bp)
+from routes.generation import bp as generation_bp
+app.register_blueprint(generation_bp)
 
 #app.register_blueprint(sse, url_prefix='/stream')
 

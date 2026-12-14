@@ -1,6 +1,15 @@
-"""Resolve settings for an authorized authoring request, never from submitted fields."""
+"""Teacher-only suggestions and configuration for authoring requests."""
+from flask import Blueprint, jsonify, request, session
+
+from database import db
 from lib.generation.client import GenerationError
+from lib.generation.course import draft_course
+from models.lessons import Course
+from models.user import User
 from settings import ASSISTANT_REASONING_EFFORT, GPT_MODEL_ID
+
+
+bp = Blueprint("generation", __name__, url_prefix="/api/generation")
 
 
 def generation_options(user) -> dict:
@@ -10,3 +19,31 @@ def generation_options(user) -> dict:
     if not key or not key.strip():
         raise GenerationError("Add your OpenAI API key in Settings to generate content.")
     return {"api_key": key, "model": GPT_MODEL_ID, "reasoning_effort": ASSISTANT_REASONING_EFFORT}
+
+
+@bp.post("/course")
+def course():
+    identity = session.get("user", {})
+    if identity.get("mode") != "teacher":
+        return jsonify(error="Switch to teacher mode to draft courses."), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Expected a course form."), 400
+    user = User.find_by_sub(identity["sub"])
+    modules, curricula = [], []
+    course_id = body.get("course_id")
+    if course_id is not None:
+        if type(course_id) is not int or not 1 <= course_id <= 2147483647:
+            return jsonify(error="Invalid course."), 400
+        record = db.session.get(Course, course_id)
+        if record is None:
+            return jsonify(error="Course not found."), 404
+        modules = [m.title for m in sorted(record.modules, key=lambda m: (m.order or 0, m.id))[:40]]
+        curricula = [link.curriculum.title for link in record.curriculum_links
+                     if link.curriculum.published or link.curriculum.owner_id in (None, user.id)][:10]
+    try:
+        suggestions = draft_course(body.get("fields"), body.get("values"), body.get("instructions", ""),
+                                   modules=modules, curricula=curricula, **generation_options(user))
+    except GenerationError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(suggestions=suggestions)
