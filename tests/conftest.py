@@ -22,7 +22,11 @@ def app():
 
     import sqlalchemy as sa
     from flask_migrate import upgrade
+    import fakeredis
+    import main
     from main import app as flask_app
+    # Both the tutor and the quiz blueprint must stay off the developer's Redis.
+    main.r = flask_app.extensions["redis"] = fakeredis.FakeRedis()
     from database import db
     flask_app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
     with flask_app.app_context():
