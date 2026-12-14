@@ -1,11 +1,14 @@
 {% extends "base.html" %}
 
+{% from "magic_buttons.html" import magic, draft_bar, draft_dialog with context %}
+
 {% block title %}
     {% if module.id %}Edit Module: {{ module.title or '' }}{% else %}Create New Module{% endif %} | Educational Platform
 {% endblock %}
 
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/edit.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/magic-buttons.css') }}">
 {% endblock %}
 
 {% block breadcrumb %}
@@ -25,6 +28,7 @@
             <input type="hidden" name="module_id" value="{{ module.id }}">
         {% endif %}
 
+        {{ draft_bar("module") }}
         <div class="form-layout">
             <div class="main-column">
                 <div class="content-card">
@@ -35,13 +39,13 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="description" class="required">Description</label>
+                        <div class="magic-heading"><label for="description" class="required">Description</label> {{ magic('description', 'Description') }}</div>
                         <textarea id="description" name="description" class="form-control" rows="3"
                                   placeholder="Brief description of this module" required>{{ module.description or '' }}</textarea>
                     </div>
 
                     <div class="form-group">
-                        <label for="learning_outcomes" class="required">Learning Outcomes</label>
+                        <div class="magic-heading"><label for="learning_outcomes" class="required">Learning Outcomes</label> {{ magic('learning_outcomes', 'Learning outcomes') }}</div>
                         <div class="learning-objectives-container">
                             <div id="learning-outcomes-list">
                                 {% if module.get_learning_outcomes() %}
@@ -86,16 +90,19 @@
                         </div>
 
                         <div id="tab-overview" class="tab-content active">
+                            {{ magic('overview', 'Overview') }}
                             <textarea id="overview" name="overview" class="form-control editor-textarea"
                                       rows="15" placeholder="Module overview and introduction...">{{ module.overview or '' }}</textarea>
                         </div>
 
                         <div id="tab-resources" class="tab-content">
+                            {{ magic('resources', 'Resources') }}
                             <textarea id="resources" name="resources" class="form-control editor-textarea"
                                       rows="15" placeholder="Additional resources, readings, and materials...">{{ module.resources or '' }}</textarea>
                         </div>
 
                         <div id="tab-assessment" class="tab-content">
+                            {{ magic('assessment', 'Assessment') }}
                             <textarea id="assessment" name="assessment" class="form-control editor-textarea"
                                       rows="15" placeholder="Assessment criteria and evaluation methods...">{{ module.assessment or '' }}</textarea>
                         </div>
@@ -243,7 +250,7 @@
                     <div class="form-group">
                         {% for lesson in module.lessons %}
                             <p><a href="{{ url_for('edit_lesson' if user.mode == 'teacher' else 'view_lesson', lesson_id=lesson.id) }}">{{ lesson.title or '' }}</a>
-                            <label><input type="checkbox" name="remove_lessons[]" value="{{ lesson.id }}"
+                            <label><input type="checkbox" name="remove_lessons[]" data-title="{{ lesson.title or '' }}" value="{{ lesson.id }}"
                                 {% if lesson.id|string in request.form.getlist('remove_lessons[]') %}checked{% endif %}> Detach on save</label></p>
                         {% endfor %}
                         {% if available_lessons %}
@@ -305,9 +312,13 @@
             </div>
         </div>
     </form>
+    {{ draft_dialog("module") }}
 {% endblock %}
 
 {% block scripts %}
+{% if user.mode == 'teacher' %}
+<script defer src="{{ url_for('static', filename='js/magic-buttons.js') }}"></script>
+{% endif %}
 <script src="{{ url_for('static', filename='js/edit-lessons.js') }}"></script>
 
 {% endblock %}

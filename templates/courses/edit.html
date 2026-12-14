@@ -1,11 +1,6 @@
 {% extends "base.html" %}
 
-{% macro magic(field, label) %}
-    {% if user.mode == 'teacher' %}
-    <button type="button" class="magic-field" data-draft="{{ field }}" data-label="{{ label }}"
-            aria-label="Draft {{ label }}" aria-haspopup="dialog"><span aria-hidden="true">&#10022;</span> Draft</button>
-    {% endif %}
-{% endmacro %}
+{% from "magic_buttons.html" import magic, draft_bar, draft_dialog with context %}
 
 {% block title %}
     {% if course.id %}Edit Course: {{ course.title or '' }}{% else %}Create New Course{% endif %} | Educational Platform
@@ -33,15 +28,7 @@
             <input type="hidden" name="course_id" value="{{ course.id }}">
         {% endif %}
 
-        {% if user.mode == 'teacher' %}
-        <div class="magic-bar">
-            <button type="button" class="magic-primary" id="draft-course" aria-haspopup="dialog">
-                <span aria-hidden="true">&#10022;</span> Draft course
-            </button>
-            <span role="status" id="magic-status">Enter a title, then choose which syllabus fields to draft.</span>
-            <button type="button" class="btn-outline-small" id="magic-undo" hidden>Undo draft</button>
-        </div>
-        {% endif %}
+        {{ draft_bar("course") }}
         <div class="form-layout">
             <div class="main-column">
                 <div class="content-card">
@@ -209,33 +196,7 @@
             </div>
         </div>
     </form>
-    {% if user.mode == 'teacher' %}
-    <dialog id="magic-dialog" aria-labelledby="magic-title" data-url="{{ url_for('generation.course') }}">
-        <div class="magic-heading">
-            <h2 id="magic-title" tabindex="-1">Draft course</h2>
-            <button type="button" class="btn-outline-small" id="magic-close">Cancel</button>
-        </div>
-        <div id="magic-options">
-            <p>Choose what to draft. Filled fields are kept unless you select them. Lists get new items.</p>
-            <div id="magic-fields"></div>
-            <label for="magic-instructions">Additional guidance (optional)</label>
-            <textarea class="form-control" id="magic-instructions" maxlength="1500" rows="3"
-                      placeholder="For example, assume basic algebra and include weekly Python exercises."></textarea>
-            <p class="magic-note">This sends course details and guidance to OpenAI using your API key. Charges may apply.
-                <a href="{{ url_for('settings') }}" target="_blank" rel="noopener">Settings</a></p>
-        </div>
-        <div id="magic-review" hidden>
-            <p>Check the AI draft and select what to use. You can edit the result before saving.</p>
-            <div id="magic-suggestions"></div>
-        </div>
-        <p id="magic-message" role="status"></p>
-        <div class="magic-actions">
-            <button type="button" class="btn-outline-small" id="magic-back" hidden>Change options</button>
-            <button type="button" class="magic-primary" id="magic-generate">Generate draft</button>
-            <button type="button" class="magic-primary" id="magic-apply" hidden>Apply selected</button>
-        </div>
-    </dialog>
-    {% endif %}
+    {{ draft_dialog("course") }}
 {% endblock %}
 
 {% block scripts %}
