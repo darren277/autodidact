@@ -78,6 +78,7 @@ MASTER_ENCRYPTION_KEY=your-master-key
 | `DEV_LOGIN_EMAIL` | `devuser@example.com` | No | Email of the dev-login user |
 | `DEV_LOGIN_NAME` | `Dev User` | No | Name of the dev-login user |
 | `TRUST_PROXY_HEADERS` | `False` | No | Trust `X-Forwarded-*` headers (set behind a TLS-terminating proxy so OAuth redirect URIs use https) |
+| `MASTERY_API_TOKENS` | _(empty)_ | No | Bearer tokens for `GET /api/mastery` without a session, each mapped to one user: `token:alice@example.com,token2:bob@example.com`. Each token reads only its own user's mastery. |
 
 ### OpenProject Integration
 
