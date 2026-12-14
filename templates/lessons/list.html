@@ -24,9 +24,11 @@
                 {% endfor %}
             </select>
         </div>
+        {% if user.mode == 'teacher' %}
         <a href="{{ url_for('create_lesson') }}" class="btn btn-primary">
             <i class="icon-plus"></i> Create New Lesson
         </a>
+        {% endif %}
     </div>
 
     <div class="lessons-list">
@@ -42,12 +44,12 @@
             {% for lesson in lessons %}
                 <div class="lesson-row" data-module="{{ lesson.module_id }}">
                     <div class="col-title">
-                        <a href="{{ url_for('edit_lesson', lesson_id=lesson.id) }}" class="lesson-title">
+                        <a href="{{ url_for('edit_lesson' if user.mode == 'teacher' else 'view_lesson', lesson_id=lesson.id) }}" class="lesson-title">
                             {{ lesson.title }}
                         </a>
-                        <div class="lesson-overview">{{ lesson.overview|truncate(100) }}</div>
+                        <div class="lesson-overview">{{ (lesson.overview or '')|truncate(100) }}</div>
                     </div>
-                    <div class="col-module">{{ lesson.module_title }}</div>
+                    <div class="col-module">{{ lesson.module.title if lesson.module else 'Unassigned' }}</div>
                     <div class="col-order">{{ lesson.order }}</div>
                     <div class="col-status">
                         <span class="status-badge {{ 'published' if lesson.published else 'draft' }}">
@@ -75,7 +77,7 @@
                     <div class="empty-icon">📚</div>
                     <h3>No lessons yet</h3>
                     <p>Get started by creating your first lesson</p>
-                    <a href="{{ url_for('create_lesson') }}" class="btn">Create Lesson</a>
+                    {% if user.mode == 'teacher' %}<a href="{{ url_for('create_lesson') }}" class="btn">Create Lesson</a>{% endif %}
                 </div>
             {% endfor %}
         </div>

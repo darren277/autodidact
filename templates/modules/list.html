@@ -48,9 +48,9 @@
                         </a>
                         <div class="lesson-overview">{{ module.description|truncate(100) if module.description else 'No description available' }}</div>
                     </div>
-                    <div class="col-module">{{ module.course_title if module.course_title else 'Unassigned' }}</div>
+                    <div class="col-module">{{ module.course.title if module.course else 'Unassigned' }}</div>
                     <div class="col-order">{{ module.order if module.order else '-' }}</div>
-                    <div class="col-lessons">{{ module.lesson_count if module.lesson_count else 0 }} lessons</div>
+                    <div class="col-lessons">{{ module.lessons|length }} lessons</div>
                     <div class="col-status">
                         <span class="status-badge {{ 'published' if module.published else 'draft' }}">
                             {{ 'Published' if module.published else 'Draft' }}
