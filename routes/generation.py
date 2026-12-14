@@ -4,6 +4,7 @@ from flask import Blueprint, jsonify, request, session
 from database import db
 from lib.generation.client import GenerationError
 from lib.generation.course import draft_course
+from lib.generation.curriculum import draft_curriculum
 from lib.generation.lesson import draft_lesson
 from lib.generation.module import draft_module
 from lib.generation.objective import draft_objective
@@ -133,3 +134,29 @@ def objective(lesson_id):
     except GenerationError as exc:
         return jsonify(error=str(exc)), 400
     return jsonify(suggestions=result)
+
+
+@bp.post("/curriculum")
+def curriculum():
+    from sqlalchemy.orm import selectinload
+    from routes.curricula import _curriculum, _is_teacher, _user
+
+    if not _is_teacher():
+        return jsonify(error="Switch to teacher mode to plan a curriculum."), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get("action", "draft") not in ("draft", "sequence"):
+        return jsonify(error="Expected a curriculum form."), 400
+    key = body.get("curriculum_id")
+    if key is not None:
+        if type(key) is not int or not 1 <= key <= 2147483647:
+            return jsonify(error="Invalid curriculum."), 400
+        _, user = _curriculum(key, edit=True)
+    else:
+        user = _user()
+    try:
+        options = {} if body.get("action") == "sequence" else generation_options(user)
+        catalog = Course.query.options(selectinload(Course.prerequisites)).order_by(Course.id).all()
+        suggestions = draft_curriculum(body, catalog, **options)
+    except GenerationError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(suggestions=suggestions)
