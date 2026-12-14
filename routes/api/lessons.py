@@ -1,36 +1,26 @@
 """"""
 from flask import jsonify, request, session
 
+from lib.edu.lesson_management import lesson_fields, progress_fields
 from routes.assistant import create_job
 
 
 def lesson_route(db, lesson_id):
-    from models.lessons import Lesson
+    from models.lessons import Lesson, Module
     lesson = Lesson.query.get(lesson_id)
     if not lesson:
         return jsonify({"error": "Lesson not found."}), 404
     if request.method == 'GET':
         return jsonify(lesson.json())
     elif request.method == 'PUT':
-        data = request.json
-        title = data.get('title', None)
-        content = data.get('content', None)
-        module_id = data.get('module_id', None)
-
-        missing_fields = []
-
-        if title: lesson.title = title
-        else: missing_fields.append("title")
-
-        if content: lesson.content = content
-        else: missing_fields.append("content")
-
-        if module_id: lesson.module_id = module_id
-        else: missing_fields.append("module_id")
-
-        if missing_fields:
-            return jsonify({"error": f"Missing required fields: {', '.join(missing_fields)}"}), 400
-
+        try:
+            fields = lesson_fields(request.json, creating=False)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        if db.session.get(Module, fields["module_id"]) is None:
+            return jsonify(error="Module not found."), 400
+        for name, value in fields.items():
+            setattr(lesson, name, value)
         db.session.commit()
         return jsonify({"message": "Lesson updated successfully."})
     elif request.method == 'DELETE':
@@ -48,24 +38,13 @@ def lessons_route(db):
         print("DEBUG PRINT /api/lessons:", lessons)
         return jsonify([lesson.json() for lesson in lessons])
     elif request.method == 'POST':
-        data = request.json
-        title = data.get('title', None)
-        content = data.get('content', None)
-        module_id = data.get('module_id', None)
-        if not title or not content or not module_id:
-            return jsonify({"error": "Missing required fields."}), 400
-
-        # check if module exists...
-        module = Module.query.get(module_id)
-        if not module:
-            return jsonify({"error": "Module not found."}), 400
-
-        lesson = Lesson(title=title, content=content, module_id=module_id)
-
-        # Optional fields: start_date, end_date...
-        if data.get('start_date', None): lesson.start_date = data['start_date']
-        if data.get('end_date', None): lesson.end_date = data['end_date']
-
+        try:
+            fields = lesson_fields(request.json, creating=True)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        if db.session.get(Module, fields["module_id"]) is None:
+            return jsonify(error="Module not found."), 400
+        lesson = Lesson(**fields)
         db.session.add(lesson)
         db.session.commit()
         return jsonify({"message": "Lesson added successfully."})
@@ -74,88 +53,45 @@ def lessons_route(db):
 
 
 def mark_lesson_complete_route():
-    if 'user' not in session:
-        return jsonify({"error": "User not authenticated"}), 401
-
-    try:
-        data = request.get_json()
-        if not data:
-            return jsonify({"error": "No data provided"}), 400
-
-        lesson_id = data.get('lesson_id')
-        percentage = data.get('percentage', 100)  # Default to 100% if not specified
-
-        if not lesson_id:
-            return jsonify({"error": "Lesson ID is required"}), 400
-
-        # Get user from database
-        from models.user import User
-        user_sub = session['user']['sub']
-        user = User.find_by_sub(user_sub)
-
-        if not user:
-            return jsonify({"error": "User not found"}), 404
-
-        # Mark lesson as complete
-        progress = user.mark_lesson_complete(lesson_id, percentage)
-
-        # Get updated completion stats
-        stats = user.get_completion_stats()
-
-        return jsonify({
-            "success": True,
-            "message": "Lesson marked as complete",
-            "new_percentage": progress.percentage_completed,
-            "is_completed": progress.is_completed,
-            "completion_date": progress.completion_date.isoformat() if progress.completion_date else None,
-            "overall_stats": stats
-        })
-
-    except Exception as e:
-        return jsonify({"error": f"Failed to mark lesson complete: {str(e)}"}), 500
+    return _save_progress(completing=True)
 
 
 def update_lesson_progress_route():
+    return _save_progress(completing=False)
+
+
+def _save_progress(*, completing):
+    from models.user import User
+
     if 'user' not in session:
-        return jsonify({"error": "User not authenticated"}), 401
+        return jsonify(error="User not authenticated"), 401
+    try:
+        lesson_id, percentage, minutes = progress_fields(request.get_json(), completing=completing)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
 
     try:
-        data = request.get_json()
-        if not data:
-            return jsonify({"error": "No data provided"}), 400
-
-        lesson_id = data.get('lesson_id')
-        percentage = data.get('percentage', 0)
-        time_spent_minutes = data.get('time_spent_minutes')
-
-        if not lesson_id:
-            return jsonify({"error": "Lesson ID is required"}), 400
-
-        if not isinstance(percentage, (int, float)) or percentage < 0 or percentage > 100:
-            return jsonify({"error": "Percentage must be a number between 0 and 100"}), 400
-
-        # Get user from database
-        from models.user import User
-        user_sub = session['user']['sub']
-        user = User.find_by_sub(user_sub)
-
+        user = User.find_by_sub(session['user']['sub'])
         if not user:
-            return jsonify({"error": "User not found"}), 404
-
-        # Update lesson progress
-        progress = user.update_lesson_progress(lesson_id, percentage, time_spent_minutes)
-
-        return jsonify({
-            "success": True,
-            "message": "Progress updated successfully",
-            "percentage_completed": progress.percentage_completed,
-            "is_completed": progress.is_completed,
-            "time_spent_minutes": progress.time_spent_minutes,
-            "last_accessed": progress.last_accessed.isoformat() if progress.last_accessed else None
-        })
-
-    except Exception as e:
-        return jsonify({"error": f"Failed to update progress: {str(e)}"}), 500
+            return jsonify(error="User not found"), 404
+        if completing:
+            progress = user.mark_lesson_complete(lesson_id, percentage)
+            return jsonify(
+                success=True, message="Lesson marked as complete",
+                new_percentage=progress.percentage_completed, is_completed=progress.is_completed,
+                completion_date=progress.completion_date.isoformat() if progress.completion_date else None,
+                overall_stats=user.get_completion_stats(),
+            )
+        progress = user.update_lesson_progress(lesson_id, percentage, minutes)
+        return jsonify(
+            success=True, message="Progress updated successfully",
+            percentage_completed=progress.percentage_completed, is_completed=progress.is_completed,
+            time_spent_minutes=progress.time_spent_minutes,
+            last_accessed=progress.last_accessed.isoformat() if progress.last_accessed else None,
+        )
+    except Exception as exc:
+        action = "mark lesson complete" if completing else "update progress"
+        return jsonify(error=f"Failed to {action}: {exc}"), 500
 
 
 def get_lesson_progress_route(lesson_id):

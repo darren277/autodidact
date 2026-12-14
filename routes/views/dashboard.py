@@ -1,151 +1,29 @@
-""""""
-from flask import session, redirect, url_for, render_template, request, jsonify
+from datetime import datetime
+
+from flask import current_app, session, redirect, url_for, render_template, request, jsonify
+
+from lib.edu.dashboard import dashboard_data
+
 
 def dashboard_route():
-    # Debug: Check session contents
-    print("=== SESSION DEBUG ===")
-    print(f"Session keys: {list(session.keys())}")
-    print(f"Session user: {session.get('user', 'NOT FOUND')}")
-    print(f"Session modified flag: {session.modified}")
-    print(f"Session ID: {session.sid if hasattr(session, 'sid') else 'No session ID'}")
-    print("====================")
+    from lib.quiz.schedule import due_count
+    from models.user import User
+    from routes.quiz import decks_completed
 
-    # Check if user is logged in
     if 'user' not in session:
-        # Redirect to login if not authenticated
         return redirect(url_for('login'))
 
-    user = session['user']
-
-    # Initialize dashboard data with defaults
-    dashboard_data = {
-        'progress_summary': {
-            'completed_lessons': 0,
-            'total_lessons': 0,
-            'completion_percentage': 0
-        },
-        'next_session': None,
-        'achievements': {
-            'modules_completed': 0,
-            'quizzes_passed': 0
-        },
-        'recent_activity': []
-    }
-
-    if user:
-        try:
-            from models.user import User
-            from models.lessons import Lesson, Module, UserProgress
-            from datetime import datetime, timedelta
-
-            print(f"Looking for user with sub: {user['sub']}")
-
-            # Get user from database
-            user_obj = User.find_by_sub(user['sub'])
-            print(f"User object found: {user_obj}")
-
-            if user_obj:
-                # Get completion statistics
-                stats = user_obj.get_completion_stats()
-                dashboard_data['progress_summary'] = {
-                    'completed_lessons': stats['completed_lessons'],
-                    'total_lessons': stats['total_lessons'],
-                    'completion_percentage': stats['completion_percentage']
-                }
-
-                # Find next session (recommended lesson)
-                next_lesson = user_obj.get_next_recommended_lesson()
-                if next_lesson:
-                    module = next_lesson.module if next_lesson.module else None
-
-                    # Get progress for this lesson if it exists
-                    progress = user_obj.get_lesson_progress(next_lesson.id)
-
-                    dashboard_data['next_session'] = {
-                        'lesson_title': next_lesson.title,
-                        'module_title': module.title if module else 'Unknown Module',
-                        'last_accessed': progress.last_accessed if progress else None,
-                        'lesson_id': next_lesson.id,
-                        'module_id': module.id if module else None
-                    }
-
-                # Count completed modules
-                completed_modules = set()
-                for progress in user_obj.progress_records:
-                    if progress.is_completed and progress.lesson.module:
-                        completed_modules.add(progress.lesson.module.id)
-
-                dashboard_data['achievements']['modules_completed'] = len(completed_modules)
-
-                # Quizzes passed: distinct decks this user has finished at least once
-                from routes.quiz import decks_completed
-                dashboard_data['achievements']['quizzes_passed'] = decks_completed(user_obj)
-                from lib.quiz.schedule import due_count
-                dashboard_data['cards_due'] = due_count(user_obj)
-
-                # Get recent activity (last 10 progress updates)
-                recent_activity = UserProgress.query.filter_by(
-                    user_id=user_obj.id
-                ).order_by(UserProgress.updated_at.desc()).limit(10).all()
-
-                for progress in recent_activity:
-                    lesson = progress.lesson
-                    activity_type = "Lesson Completed" if progress.is_completed else "Progress Updated"
-                    activity_time = progress.updated_at
-
-                    # Format time ago
-                    time_diff = datetime.utcnow() - activity_time
-                    if time_diff.days > 0:
-                        time_ago = f"{time_diff.days} day{'s' if time_diff.days != 1 else ''} ago"
-                    elif time_diff.seconds > 3600:
-                        hours = time_diff.seconds // 3600
-                        time_ago = f"{hours} hour{'s' if hours != 1 else ''} ago"
-                    else:
-                        minutes = time_diff.seconds // 60
-                        time_ago = f"{minutes} minute{'s' if minutes != 1 else ''} ago"
-
-                    dashboard_data['recent_activity'].append({
-                        'type': activity_type,
-                        'lesson_title': lesson.title,
-                        'time_ago': time_ago,
-                        'percentage': progress.percentage_completed,
-                        'is_completed': progress.is_completed
-                    })
-
-        except Exception as e:
-            print(f"Error loading dashboard data: {e}")
-            # Keep default values if there's an error
-
-    # Debug: Print what we're passing to template
-    print("=== DASHBOARD DEBUG ===")
-    print(f"User: {user}")
-    print(f"Progress summary: {dashboard_data['progress_summary']}")
-    print(f"Next session: {dashboard_data['next_session']}")
-    print(f"Achievements: {dashboard_data['achievements']}")
-    print(f"Recent activity: {dashboard_data['recent_activity']}")
-    print("=======================")
-
-    # Try passing variables as a single dictionary first
-    template_vars = {
-        'active_page': 'dashboard',
-        'user': user,
-        'progress_summary': dashboard_data['progress_summary'],
-        'next_session': dashboard_data['next_session'],
-        'achievements': dashboard_data['achievements'],
-        'recent_activity': dashboard_data['recent_activity'],
-        'cards_due': dashboard_data.get('cards_due', 0),
-    }
-
-    print("=== TEMPLATE VARS ===")
-    print(f"Template vars: {template_vars}")
-    print("====================")
-
+    account = session['user']
+    now = datetime.utcnow()
+    data = dashboard_data([], None, now=now)
     try:
-        return render_template('dashboard.html', **template_vars)
-    except Exception as e:
-        print(f"Template rendering error: {e}")
-        # Fallback to simple template
-        return f"Dashboard error: {e}", 500
+        user = User.find_by_sub(account['sub'])
+        if user:
+            data = dashboard_data(user.progress_records, user.get_next_recommended_lesson(), now=now,
+                                  quizzes_passed=decks_completed(user), cards_due=due_count(user))
+    except Exception:
+        current_app.logger.exception("Error loading dashboard data")
+    return render_template('dashboard.html', active_page='dashboard', user=account, **data)
 
 
 def toggle_mode_route():
