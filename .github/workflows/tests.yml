@@ -58,21 +58,21 @@ jobs:
       - name: Unit tests
         id: unit
         run: uv run --locked coverage run -m pytest -m unit -q --junitxml=test-results/unit.xml
-      - name: Unit coverage (25% minimum)
+      - name: Unit coverage (38% minimum)
         if: "!cancelled() && steps.unit.outcome == 'success'"
         run: |
           uv run --locked coverage xml -o test-results/unit-coverage.xml
-          uv run --locked coverage report --fail-under=25
+          uv run --locked coverage report --fail-under=38
       - name: Integration tests
         id: integration
         if: "!cancelled() && steps.deps.outcome == 'success'"
         run: uv run --locked coverage run --append -m pytest -m integration -q --junitxml=test-results/integration.xml
-      - name: Combined Python coverage (70% minimum)
+      - name: Combined Python coverage (80% minimum)
         if: "!cancelled() && steps.unit.outcome == 'success' && steps.integration.outcome == 'success'"
         run: |
           uv run --locked coverage xml -o test-results/coverage.xml
           uv run --locked coverage html -d test-results/html
-          uv run --locked coverage report --fail-under=70
+          uv run --locked coverage report --fail-under=80
       - name: Chromium UI tests
         if: "!cancelled() && steps.deps.outcome == 'success'"
         run: |

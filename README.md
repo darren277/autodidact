@@ -168,7 +168,7 @@ Use Python 3.13, uv and Node 24 to match CI. For unit and JavaScript tests alone
 ```bash
 uv sync --locked
 uv run coverage run -m pytest -m unit
-uv run coverage report --fail-under=25
+uv run coverage report --fail-under=38
 node --test "tests/**/*.test.cjs"
 ```
 
@@ -181,7 +181,7 @@ user can create databases. CI supplies its own PostgreSQL 17 service.
 ```bash
 # Append to the unit run above to measure combined Python line coverage.
 uv run coverage run --append -m pytest -m integration
-uv run coverage report --fail-under=70
+uv run coverage report --fail-under=80
 uv run coverage html
 
 # Install once. On Linux CI also passes --with-deps.
