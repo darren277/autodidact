@@ -4,7 +4,8 @@ from flask import Blueprint, jsonify, request, session
 from database import db
 from lib.generation.client import GenerationError
 from lib.generation.course import draft_course
-from models.lessons import Course
+from lib.generation.module import draft_module
+from models.lessons import Course, Module
 from models.user import User
 from settings import ASSISTANT_REASONING_EFFORT, GPT_MODEL_ID
 
@@ -44,6 +45,35 @@ def course():
     try:
         suggestions = draft_course(body.get("fields"), body.get("values"), body.get("instructions", ""),
                                    modules=modules, curricula=curricula, **generation_options(user))
+    except GenerationError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(suggestions=suggestions)
+
+
+@bp.post("/module")
+def module():
+    identity = session.get("user", {})
+    if identity.get("mode") != "teacher":
+        return jsonify(error="Switch to teacher mode to draft modules."), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Expected a module form."), 400
+    course_id = body.get("course_id")
+    if type(course_id) is not int or not 1 <= course_id <= 2147483647:
+        return jsonify(error="Select a course first."), 400
+    parent = db.session.get(Course, course_id)
+    if parent is None:
+        return jsonify(error="Course not found."), 404
+    module_id = body.get("module_id")
+    if module_id is not None:
+        if type(module_id) is not int or not 1 <= module_id <= 2147483647:
+            return jsonify(error="Invalid module."), 400
+        if db.session.get(Module, module_id) is None:
+            return jsonify(error="Module not found."), 404
+    user = User.find_by_sub(identity["sub"])
+    try:
+        suggestions = draft_module(body.get("fields"), body.get("values"), body.get("instructions", ""),
+                                   course=parent, module_id=module_id, **generation_options(user))
     except GenerationError as exc:
         return jsonify(error=str(exc)), 400
     return jsonify(suggestions=suggestions)
