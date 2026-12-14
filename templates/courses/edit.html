@@ -83,6 +83,12 @@
                                    min="0" step="0.5" class="form-control">
                         </div>
                         <div class="form-group">
+                            <label for="subject_code">Subject Code</label>
+                            <input type="text" id="subject_code" name="subject_code" value="{{ course.subject_code or '' }}"
+                                   maxlength="50" class="form-control" placeholder="e.g. 153.1 (any classification)"
+                                   title="Optional. Mastery is reported per subject code; a quiz's own code overrides it.">
+                        </div>
+                        <div class="form-group">
                             <label for="term">Term</label>
                             <input type="text" id="term" name="term" value="{{ course.term or '' }}" maxlength="50"
                                    class="form-control" placeholder="e.g. Winter 2027">
@@ -297,4 +303,4 @@
         }
     });
 </script>
-{% endblock %} 
+{% endblock %} 

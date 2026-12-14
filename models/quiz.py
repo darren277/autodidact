@@ -49,6 +49,8 @@ class Deck(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     status = db.Column(db.String(20), nullable=False, default='published', server_default='published')
+    # Optional subject classification code; overrides the code of the course the deck belongs to (lib.edu.mastery).
+    subject_code = db.Column(db.String(50), nullable=True, index=True)
 
     lesson = db.relationship('Lesson')
     module = db.relationship('Module')

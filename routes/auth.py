@@ -37,7 +37,8 @@ GOOGLE_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
 
 # Endpoints reachable without signing in. Everything else requires a signed-in user.
 PUBLIC_ENDPOINTS = {'index', 'login', 'dev_login', 'google_login', 'google_callback', 'logout',
-                    'static', 'csrf_token'}
+                    'static', 'csrf_token',
+                    'mastery.mastery_api'}  # signs in itself: the session, or a MASTERY_API_TOKENS bearer token
 
 
 @login_manager.user_loader

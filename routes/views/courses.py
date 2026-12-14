@@ -28,6 +28,7 @@ def _apply_syllabus_form(course):
     course.requirements = json.dumps([r.strip() for r in requirements if r.strip()])
     course.code = (request.form.get('code') or '').strip()[:50] or None
     course.term = (request.form.get('term') or '').strip()[:50] or None
+    course.subject_code = (request.form.get('subject_code') or '').strip()[:50] or None
     course.rationale = (request.form.get('rationale') or '').strip() or None
     try:
         course.credits = _number('credits', float)
