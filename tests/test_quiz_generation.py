@@ -241,3 +241,89 @@ def test_failed_generation_never_creates_a_deck(app, client, env):
     with app.app_context():
         assert Deck.query.count() == 0
     assert len(env.fake.responses.calls) == 1
+
+
+def test_focus_and_card_edit_are_scoped_to_lesson(app, client, env):
+    from models.curriculum import LearningObjective
+
+    _teacher(client)
+    with app.app_context():
+        target = LearningObjective(lesson_id=env.lesson, statement="Classify values", blooms_level="apply",
+                                   acceptance_criteria="Read three expressions")
+        foreign = LearningObjective(lesson=Lesson(title="Other", module_id=env.module), statement="Other skill")
+        db.session.add_all([target, foreign])
+        db.session.commit()
+        focus, outside = target.id, foreign.id
+    url = f"/lessons/{env.lesson}/quizzes/generate"
+    client.post(url, data={"objective_id": outside})
+    assert not env.fake.responses.calls
+    client.post(url, data={"objective_id": focus})
+    prompt = env.fake.responses.calls[0]["input"]
+    assert "Classify values" in prompt and "Read three expressions" in prompt
+    with app.app_context():
+        deck = Deck.query.one()
+        assert {c.objective_id for c in deck.cards} == {focus}
+        slug, ident = deck.slug, deck.cards[0].id
+    path = f"/quizzes/{slug}/cards/{ident}"
+    assert client.post(path + "/suggest", json={"objective_id": outside}).status_code == 400
+    assert client.post(f"/api/generation/lessons/{env.lesson}/objective",
+                       json={"objective_id": outside}).status_code == 404
+    data = dict(question="Revised?", choice_A="a", choice_B="b", choice_C="c", choice_D="d", correct="B")
+    client.post(path, data={**data, "objective_id": outside})
+    with app.app_context():
+        assert db.session.get(DeckCard, ident).front != "Revised?"
+    client.post(path, data={**data, "objective_id": ""})
+    client.post(f"/quizzes/{slug}/generate", data={"objective_id": focus})
+    with app.app_context():
+        assert db.session.get(DeckCard, ident).objective_id is None
+        assert Deck.query.one().cards[-1].objective_id == focus
+    _teacher(client, False)
+    assert client.post(path + "/suggest", json={}).status_code == 403
+    assert client.post(f"/api/generation/lessons/{env.lesson}/objective", json={}).status_code == 403
+
+
+def test_answered_replacement_keeps_old_attempt_and_starts_new_card(app, client, env):
+    from models.quiz import CardReview
+
+    _teacher(client)
+    _generate(client, env.lesson)
+    with app.app_context():
+        slug = Deck.query.one().slug
+    start = client.post(f"/quizzes/{slug}/start", data={"mode": "buttons"})
+    attempt = start.headers["Location"].split("/")[-1]
+    client.get(f"/api/quiz/{attempt}/card")
+    client.post(f"/api/quiz/{attempt}/answer", json={"answer": "A"})
+    with app.app_context():
+        old_id = QuizAnswer.query.one().card_id
+        old = db.session.get(DeckCard, old_id)
+        position, front = old.position, old.front
+    client.post(f"/quizzes/{slug}/cards/{old_id}", data=dict(
+        question="New skill?", choice_A="a", choice_B="b", choice_C="c", choice_D="d", correct="C", replace_card="1"))
+    with app.app_context():
+        old = db.session.get(DeckCard, old_id)
+        new = DeckCard.query.filter_by(front="New skill?").one()
+        assert old.retired_at and old.front == front and new.id != old_id
+        assert new.position == position and len(Deck.query.one().active_cards()) == 3
+        assert QuizAnswer.query.one().card_id == old_id
+        assert CardReview.query.filter_by(card_id=new.id).count() == 0
+
+
+def test_module_focus_uses_the_objectives_own_lesson(app, client, env):
+    from models.curriculum import LearningObjective
+
+    _teacher(client)
+    with app.app_context():
+        second = Lesson(title="Logic", module_id=env.module, content="True and False are Boolean constants. " * 12)
+        objective = LearningObjective(lesson=second, statement="Evaluate Boolean expressions", blooms_level="apply")
+        deck = Deck(slug="exam-focus", name="Exam", module_id=env.module, kind="questions",
+                    owner_id=env.user, source="manual", status="draft")
+        db.session.add_all([objective, deck])
+        db.session.commit()
+        selected = objective.id
+    client.post("/quizzes/exam-focus/generate", data={"objective_id": selected})
+    prompt = env.fake.responses.calls[0]["input"]
+    assert "Boolean constants" in prompt and "Variables hold values" not in prompt
+    with app.app_context():
+        assert {card.objective_id for card in DeckCard.query.all()} == {selected}
+    page = client.get("/quizzes/exam-focus/edit")
+    assert b"Evaluate Boolean expressions" in page.data

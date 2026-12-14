@@ -526,3 +526,86 @@ def test_lesson_draft_review_duration_and_content_save(app, site, request, monke
         expect(page.locator("#overview")).to_have_value("Understand rain")
         expect(page.locator("#module_id option:checked")).to_have_text("Weather")
         assert create.call_count == 4 and not errors
+
+
+def test_objective_and_question_drafts(app, site, lesson, request, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from models.curriculum import LearningObjective
+    from models.quiz import DeckCard
+    from models.user import User
+
+    def reply(data):
+        return SimpleNamespace(status="completed", output=[], output_text=json.dumps(data))
+
+    question = dict(question="Which is an integer?", choices=dict(A="2", B="True", C="2.5", D="None"),
+                    correct=["A"], explanation="2 has type int.")
+    factory = Mock()
+    monkeypatch.setattr("lib.generation.client.OpenAI", factory)
+    monkeypatch.setattr("utils.api_key_manager.get_user_api_key", lambda sub: "mock")
+    create = factory.return_value.responses.create
+    create.side_effect = [
+        reply(dict(statement="Classify Python values", acceptance_criteria="Classify four values.", estimated_minutes=12)),
+        reply(dict(questions=[question])),
+        reply(dict(choice_B="False", choice_C="3.1", choice_D="a string")),
+        reply(dict(explanation="Whole numbers are integers.")),
+        reply(dict(question="Which is a float?", choices=dict(A="True", B="0.5", C="2", D="None"),
+                   correct=["B"], explanation="0.5 has type float.")),
+    ]
+    with signed_in(site, request) as page:
+        errors = []
+        page.on("pageerror", lambda error: errors.append(error.stack))
+        with app.app_context():
+            User.query.one().encrypted_api_key = "mock"
+            db.session.get(Lesson, lesson).content = "Python distinguishes int, float and bool. " * 12
+            db.session.commit()
+        page.goto("/dashboard")
+        page.locator(".mode-toggle-label").click()
+        expect(page.locator(".mode-toggle-label")).to_have_attribute("data-mode", "teacher")
+        page.goto(f"/lessons/{lesson}/objectives")
+        page.click("#add [data-action=objective]")
+        expect(page.locator("#add [name=blooms_level]")).to_be_focused()
+        page.select_option("#add [name=blooms_level]", "apply")
+        page.click("#add [data-action=objective]")
+        page.click("#magic-generate")
+        page.locator('#magic-suggestions input[value="estimated_minutes"]').uncheck()
+        page.click("#magic-apply")
+        expect(page.locator("#add [name=estimated_minutes]")).to_have_value("")
+        expect(page.locator("#add [name=statement]")).to_have_value("Classify Python values")
+        with app.app_context():
+            assert not LearningObjective.query.count()
+        page.click("#add button[type=submit]")
+        expect(page.locator(".objective-number")).to_have_count(1)
+        page.goto(f"/view_lesson/{lesson}")
+        page.select_option(".quiz-generate [name=objective_id]", index=1)
+        page.click(".quiz-generate [type=submit]")
+        page.wait_for_url("**/quizzes/*/edit")
+        card = page.locator(".quiz-edit-card").first
+        expect(card.locator("[name=objective_id] option:checked")).to_contain_text("Classify Python values")
+        card.locator("[name=choice_A]").fill("42")
+        card.locator("[data-action=distractors]").click()
+        page.click("#magic-generate")
+        page.click("#magic-apply")
+        expect(card.locator("[name=choice_A]")).to_have_value("42")
+        expect(card.locator("[name=choice_B]")).to_have_value("False")
+        card.locator("[data-undo]").click()
+        expect(card.locator("[name=choice_B]")).to_have_value("True")
+        card.locator("[data-action=explanation]").click()
+        page.click("#magic-generate")
+        page.click("#magic-apply")
+        expect(card.locator("[name=explanation]")).to_have_value("Whole numbers are integers.")
+        card.locator("[data-action=replace]").click()
+        page.click("#magic-generate")
+        page.click("#magic-apply")
+        expect(card.locator("[value=B][name=correct]")).to_be_checked()
+        expect(card.locator("[value=A][name=correct]")).not_to_be_checked()
+        with app.app_context():
+            assert DeckCard.query.one().front == question["question"]
+        card.get_by_role("button", name="Save", exact=True).click()
+        expect(page.locator(".flash-success")).to_contain_text("Question saved")
+        with app.app_context():
+            assert DeckCard.query.one().correct == ["B"]
+            assert DeckCard.query.one().objective_id == LearningObjective.query.one().id
+        assert create.call_count == 5
+        assert not errors, "\n".join(errors)
