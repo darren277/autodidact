@@ -110,6 +110,26 @@ uv run python manage.py seed_data        # Add sample data
 uv run python manage.py show_tables      # Display table contents
 ```
 
+#### Course, module and lesson editors
+
+Run `uv run python manage.py upgrade_db` before opening the editors. Migration
+0008 adds module difficulty, tags and the file storage table. Images and
+attachments are stored in PostgreSQL with a 10 MiB limit per file. Include
+these files when sizing database storage and backups.
+
+In Teacher mode, save a course, open it and use **Add Module**. Save the module
+before creating a lesson from it. The parent is preselected at each step.
+**Save** keeps the current publication status. **Publish** sets the published
+flag. These flags alone do not restrict access to drafts. The lesson editor's
+**Save lesson content** shortcut only saves the three Markdown tabs. Use the
+full form to save metadata, relationships and uploads. Once a lesson is saved,
+**Edit objectives** opens the dedicated objective editor.
+
+Detach a lesson to make it available in another module's unassigned lesson
+picker, or change its module directly in the lesson editor. Detaching preserves
+the lesson and its progress. A module must be empty before it can be deleted
+through the editor.
+
 #### Docker & Kubernetes
 ```bash
 make docker-flask    # Build Docker image
@@ -204,7 +224,7 @@ Remaining tests are unit tests. Use assertions, since returning a boolean fails 
 
 The Chromium tests start a local server with CSRF enabled and block off-site
 requests. They cover curriculum drafts, course ordering, publishing and student
-navigation, quiz retries and resumption, and timed notes on a paused player.
+navigation, course-to-lesson authoring and uploads, quiz retries and resumption, and timed notes on a paused player.
 Review tests answer a deck, move one card's deadline into the past, and check
 that the first review answer determines the next interval even after retries.
 Run just the review scenarios with `uv run pytest -m ui -k spaced_review`.
