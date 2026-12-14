@@ -130,6 +130,22 @@ picker, or change its module directly in the lesson editor. Detaching preserves
 the lesson and its progress. A module must be empty before it can be deleted
 through the editor.
 
+#### Drafting a course with AI
+
+In Teacher mode, enter a course title and choose **Draft course**, or use **Draft**
+beside a single field. The course-wide dialog selects empty fields by default.
+Select a filled text or hours field to request a replacement. Objectives and entry
+requirements always offer additions. Course identifiers, credits, term, publication
+status and prerequisite links remain under your control.
+
+**Generate draft** sends the current syllabus, selected prerequisite names and
+optional guidance to OpenAI using your own key from Settings. Existing courses
+also include up to 40 module titles in order and up to 10 visible curriculum titles.
+Each generation can incur charges. Review the suggestions, deselect anything you
+want to skip, then choose **Apply selected**. **Change options** lets you revise
+your guidance and generate again. **Undo draft** reverses the last application
+for fields you have not edited since. Save the form normally to keep your changes.
+
 #### Structured generation for authoring
 
 Quiz drafts and Bloom's objective suggestions use `lib/generation/client.py`.
@@ -150,7 +166,7 @@ Catch `GenerationError` at the route boundary to show the user a short message.
 Each call uses `store=False`, a 90-second SDK timeout and no automatic retries.
 Prompts are limited to 32,000 characters. The shared context helpers allow
 24,000 characters of lesson material and 6,000 characters of prior examples.
-Output budgets are 2,048 tokens for objectives and 8,192 for quiz questions.
+Output budgets are 2,048 tokens for objectives, 8,192 for quiz questions and 4,096 for course drafts.
 Use a fake Responses client in tests, as in `tests/test_generation_unit.py`.
 
 #### Docker & Kubernetes
