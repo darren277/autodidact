@@ -24,6 +24,17 @@ def form_context(kind, values, text_fields, metadata, lists):
     return context
 
 
+def level_and_order(kind, context):
+    """Normalize the shared module and lesson sequencing inputs."""
+    if context["difficulty"] not in ("beginner", "intermediate", "advanced"):
+        raise GenerationError("Select a difficulty level.")
+    key = kind + "_order"
+    order = context[key] or "1"
+    if not order.isdecimal() or not 1 <= int(order) <= 2147483647:
+        raise GenerationError(f"Enter a positive {kind} order.")
+    context[key] = int(order)
+
+
 def clean_suggestions(data, context, text_limits, list_limits):
     result = {}
     invalid = "Some suggestions were unusable. Try again with more specific guidance."
