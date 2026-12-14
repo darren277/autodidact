@@ -1,13 +1,19 @@
 // All changes stay in the form until its normal submit action.
 document.addEventListener('DOMContentLoaded', () => {
     const byId = id => document.getElementById(id);
-    const form = byId('course-form');
     const dialog = byId('magic-dialog');
-    if (!form || !dialog) return;
+    if (!dialog) return;
+    const kind = dialog.dataset.kind;
+    const form = byId(kind + '-form');
+    const draftButton = byId('draft-' + kind);
 
     const labels = new Map(Array.from(form.querySelectorAll('[data-draft]'),
         button => [button.dataset.draft, button.dataset.label]));
-    const lists = {objectives: 'objective', requirements: 'prerequisite'};
+    const lists = {
+        objectives: ['objectives-list', 'add-objective'],
+        requirements: ['prerequisites-list', 'add-prerequisite'],
+        learning_outcomes: ['learning-outcomes-list', 'add-outcome']
+    };
     const options = byId('magic-options');
     const fields = byId('magic-fields');
     const review = byId('magic-review');
@@ -30,10 +36,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function write(key, value) {
         if (lists[key]) {
-            const list = byId(lists[key] + 's-list');
+            const [listId, addId] = lists[key];
+            const list = byId(listId);
             list.replaceChildren();
             for (const entry of value) {
-                byId('add-' + lists[key]).click();
+                byId(addId).click();
                 list.lastElementChild.querySelector('input').value = entry;
             }
         } else {
@@ -43,11 +50,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function selectedTitles(id) {
+        return Array.from(byId(id)?.selectedOptions || [], option => option.textContent.trim());
+    }
+
     function snapshot() {
-        const keys = ['title', 'code', 'term', 'subject_code', 'credits', ...labels.keys()];
-        const values = Object.fromEntries(keys.map(key => [key, read(key)]));
-        values.prerequisite_courses = Array.from(byId('prerequisite_courses').selectedOptions,
-            option => option.textContent.trim());
+        const values = Object.fromEntries(['title', ...labels.keys()].map(key => [key, read(key)]));
+        if (kind === 'module') {
+            values.module_order = read('module_order');
+            values.difficulty = read('difficulty');
+            values.tags = read('tags').split(',').map(tag => tag.trim()).filter(Boolean);
+            values.prerequisites = selectedTitles('prerequisites');
+            values.related_modules = selectedTitles('related_modules');
+            const retained = form.querySelectorAll('[name="remove_lessons[]"]:not(:checked)');
+            values.lessons = [...Array.from(retained, input => input.dataset.title), ...selectedTitles('add-lessons')];
+        } else {
+            for (const key of ['code', 'term', 'subject_code', 'credits']) values[key] = read(key);
+            values.prerequisite_courses = selectedTitles('prerequisite_courses');
+        }
         return values;
     }
 
@@ -70,7 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
         options.hidden = enabled;
         generate.hidden = enabled;
         review.hidden = back.hidden = apply.hidden = !enabled;
-        byId('magic-title').textContent = enabled ? 'Review draft' : 'Draft course';
+        byId('magic-title').textContent = enabled ? 'Review draft' : 'Draft ' + kind;
         message.textContent = '';
         dialog.scrollTop = 0;
         byId('magic-title').focus();
@@ -78,8 +98,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function openDraft(target) {
         if (!read('title').trim()) {
-            status.textContent = 'Enter a course title first.';
+            status.textContent = 'Enter a ' + kind + ' title first.';
             byId('title').focus();
+            return;
+        }
+        if (kind === 'module' && !read('course_id')) {
+            status.textContent = 'Select a course first.';
+            byId('course_id').focus();
+            byId('course_id').reportValidity();
             return;
         }
         fields.replaceChildren();
@@ -93,7 +119,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showReview(false);
     }
 
-    byId('draft-course').addEventListener('click', () => openDraft());
+    draftButton.addEventListener('click', () => openDraft());
     form.querySelectorAll('[data-draft]').forEach(button => {
         button.addEventListener('click', () => openDraft(button.dataset.draft));
     });
@@ -144,7 +170,7 @@ document.addEventListener('DOMContentLoaded', () => {
         pending = new AbortController();
         generate.disabled = true;
         options.querySelectorAll('input, textarea').forEach(input => input.disabled = true);
-        message.textContent = 'Drafting your course… Closing stops the preview. Charges may still apply.';
+        message.textContent = 'Drafting your ' + kind + '… Closing stops the preview. Charges may still apply.';
         try {
             const response = await fetch(dialog.dataset.url, {
                 method: 'POST',
@@ -152,6 +178,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 signal: pending.signal,
                 body: JSON.stringify({
                     course_id: Number(form.elements.course_id?.value) || null,
+                    module_id: Number(form.elements.module_id?.value) || undefined,
                     fields: requested, values: before, instructions: guidance.value
                 })
             });
@@ -176,7 +203,7 @@ document.addEventListener('DOMContentLoaded', () => {
         for (const change of changes) {
             const {key, original, draft} = change;
             if (JSON.stringify(read(key)) !== JSON.stringify(reverse ? draft : original)) continue;
-            if (key === 'overview' && byId('markdown-preview').style.display === 'block') {
+            if (byId('markdown-preview').style.display === 'block' && byId('tab-' + key)?.classList.contains('active')) {
                 byId('toggle-preview').click();
             }
             write(key, reverse ? original : draft);
@@ -213,6 +240,6 @@ document.addEventListener('DOMContentLoaded', () => {
         update(lastChanges, true);
         lastChanges = [];
         undo.hidden = true;
-        byId('draft-course').focus();
+        draftButton.focus();
     });
 });

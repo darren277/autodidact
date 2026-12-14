@@ -35,7 +35,7 @@
     font-size: 13px;
 }
 .magic-field:hover, .magic-primary:hover { background: #35337f; color: white; }
-#course-form .tab-content > .magic-field { margin: 8px; }
+.tab-content > .magic-field { margin: 8px; }
 #magic-dialog {
     width: min(580px, 92vw);
     max-height: 85vh;
