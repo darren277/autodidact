@@ -42,7 +42,14 @@ function embedLessonVideos(root) {
             player.allowFullscreen = true;
             player.referrerPolicy = 'strict-origin-when-cross-origin';
         }
-        player.src = source.src;
+        const timed = typeof attachVideoNotes === 'function';
+        const url = new URL(source.src);
+        if (timed && url.hostname === 'www.youtube-nocookie.com' && !source.native) {
+            url.searchParams.set('enablejsapi', '1');
+            url.searchParams.set('origin', location.origin);
+        }
+        player.src = url.href;
         paragraph.prepend(player);
+        if (timed) attachVideoNotes(player, source, paragraph);
     }
 }

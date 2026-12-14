@@ -82,6 +82,8 @@ from routes.quiz import bp as quiz_bp  # noqa: E402
 app.register_blueprint(quiz_bp)
 from routes.mastery import bp as mastery_bp  # noqa: E402
 app.register_blueprint(mastery_bp)
+from routes.video_notes import bp as video_notes_bp
+app.register_blueprint(video_notes_bp)
 from routes.quiz_authoring import bp as quiz_authoring_bp  # noqa: E402
 app.register_blueprint(quiz_authoring_bp)
 from routes.curricula import bp as curricula_bp  # noqa: E402
