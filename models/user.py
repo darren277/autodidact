@@ -348,3 +348,12 @@ class GoogleCredential(db.Model):
     def get_token(self, master_key: str) -> dict:
         from utils.crypto import decrypt_secret
         return json.loads(decrypt_secret(self.encrypted_token, self.salt, master_key))
+
+
+class TourProgress(db.Model):
+    __tablename__ = "tour_progress"
+
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), primary_key=True)
+    tour = db.Column(db.String(100), primary_key=True)
+    status = db.Column(db.String(16), nullable=False)
+    step = db.Column(db.String(80), nullable=False)
