@@ -1,103 +1,5 @@
-""""""
-from flask import render_template, request, redirect, url_for, flash, session, jsonify
+from flask import render_template, session, jsonify, url_for
 
-def _other_modules(module):
-    """Every module except this one, for the prerequisite / related pickers."""
-    from models.lessons import Module
-    q = Module.query.order_by(Module.course_id, Module.order, Module.id)
-    return [m for m in q.all() if m.id != module.id]
-
-
-def _set_prerequisites_from_form(module):
-    """Replace the module's prerequisites with the ids picked in the form (refusing cycles)."""
-    from lib.edu.graph import set_prerequisites
-    from models.lessons import Module
-    ids = [int(p) for p in request.form.getlist('prerequisites[]') if p.isdigit()]
-    picked = Module.query.filter(Module.id.in_(ids)).all() if ids else []
-    set_prerequisites(module, [m for m in picked if m is not module])
-
-
-def create_module_route(db):
-    from models.lessons import Module, Course
-
-    courses = Course.query.all()
-    if request.method == 'GET':
-        # Create an empty module object for the form
-        empty_module = Module()
-        return render_template('modules/edit.html', module=empty_module, courses=courses,
-                               other_modules=_other_modules(empty_module))
-
-    elif request.method == 'POST':
-        # Create new module with form data
-        module = Module()
-        module.title = request.form.get('title', '')
-        module.description = request.form.get('description', '')
-        module.overview = request.form.get('overview', '')
-        module.resources = request.form.get('resources', '')
-        module.assessment = request.form.get('assessment', '')
-        module.course_id = request.form.get('course_id')
-        import json
-        learning_outcomes = request.form.getlist('learning_outcomes[]')
-        module.learning_outcomes = json.dumps([outcome.strip() for outcome in learning_outcomes if outcome.strip()])
-        related_modules = request.form.getlist('related_modules[]')
-        module.related_modules = json.dumps([int(r) for r in related_modules if r.isdigit()])
-        try:
-            _set_prerequisites_from_form(module)
-        except ValueError as e:
-            flash(f'Prerequisites not saved: {e}', 'error')
-        try:
-            db.session.add(module)
-            db.session.commit()
-            flash('Module created successfully!', 'success')
-            return redirect(url_for('list_modules'))
-        except Exception as e:
-            db.session.rollback()
-            flash(f'Error creating module: {str(e)}', 'error')
-            return render_template('modules/edit.html', module=module, courses=courses,
-                                   other_modules=_other_modules(module))
-
-
-def edit_module_route(db, module_id):
-    from models.lessons import Module, Course
-
-    courses = Course.query.all()
-    if request.method == 'GET':
-        module = Module.query.get(module_id)
-        if not module:
-            flash('Module not found', 'error')
-            return redirect(url_for('list_modules'))
-        return render_template('modules/edit.html', module=module, courses=courses,
-                                   other_modules=_other_modules(module))
-
-    elif request.method == 'POST':
-        module = Module.query.get(module_id)
-        if not module:
-            flash('Module not found', 'error')
-            return redirect(url_for('list_modules'))
-        module.title = request.form.get('title', '')
-        module.description = request.form.get('description', '')
-        module.overview = request.form.get('overview', '')
-        module.resources = request.form.get('resources', '')
-        module.assessment = request.form.get('assessment', '')
-        module.course_id = request.form.get('course_id')
-        import json
-        learning_outcomes = request.form.getlist('learning_outcomes[]')
-        module.learning_outcomes = json.dumps([outcome.strip() for outcome in learning_outcomes if outcome.strip()])
-        related_modules = request.form.getlist('related_modules[]')
-        module.related_modules = json.dumps([int(r) for r in related_modules if r.isdigit()])
-        try:
-            _set_prerequisites_from_form(module)
-        except ValueError as e:
-            flash(f'Prerequisites not saved: {e}', 'error')
-        try:
-            db.session.commit()
-            flash('Module updated successfully!', 'success')
-            return redirect(url_for('list_modules'))
-        except Exception as e:
-            db.session.rollback()
-            flash(f'Error updating module: {str(e)}', 'error')
-            return render_template('modules/edit.html', module=module, courses=courses,
-                                   other_modules=_other_modules(module))
 
 def view_module_route(module_id):
     from models.lessons import Module, Lesson
@@ -106,7 +8,7 @@ def view_module_route(module_id):
         return jsonify({"error": "Module not found"}), 404
 
     # Get lessons for this module
-    lessons = Lesson.query.filter_by(module_id=module_id).all()
+    lessons = Lesson.query.filter_by(module_id=module_id).order_by(Lesson.order, Lesson.id).all()
 
     # Get user progress if authenticated
     user = None
@@ -153,16 +55,17 @@ def view_module_route(module_id):
 
         lesson_cards.append({
             "id": lesson.id,
+            "order": lesson.order,
             "status": status,
             "icon": icon,
             "title": f"{i}. {lesson.title}",
-            "description": lesson.content[:100] + "..." if len(lesson.content) > 100 else lesson.content,
-            "duration": f"{lesson.estimated_time_hours}h {lesson.estimated_time_minutes}m" if lesson.estimated_time_hours > 0 else f"{lesson.estimated_time_minutes}m",
+            "description": lesson.overview or (lesson.content or "")[:100],
+            "duration": f"{lesson.estimated_time_hours}h {lesson.estimated_time_minutes}m" if lesson.estimated_time_hours else f"{lesson.estimated_time_minutes}m",
             "action": action,
             "progress_percentage": progress.percentage_completed if user and progress else 0
         })
 
-    # Build module data structure
+    from utils.render import markdown_to_html
     module_data = {
         "title": module.title,
         "page_title": module.title,
@@ -171,11 +74,10 @@ def view_module_route(module_id):
             "total": len(lessons),
             "percentage": int((completed_count / len(lessons)) * 100) if lessons else 0
         },
-        "module_download_materials_link": "#",  # TODO: Implement download functionality
         "module_take_quiz_link": url_for('module_complete', module_id=module.id),
-        "module_description": f"<p>This module contains {len(lessons)} lessons covering various topics.</p>",
+        "module_content": {name: markdown_to_html(getattr(module, name))
+                           for name in ("overview", "resources", "assessment")},
         "lesson_cards": lesson_cards,
-        "resources": []  # TODO: Add resources field to model
     }
 
     # Fetch related modules (prerequisites are module.prerequisites)
