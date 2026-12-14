@@ -436,3 +436,93 @@ def test_module_draft_create_edit_and_undo(app, site, request, monkeypatch):
         expect(page.locator("#assessment")).to_have_value("Draw a map")
         expect(page.locator("#course_id option:checked")).to_have_text("Ecology")
         assert create.call_count == 3 and not errors
+
+
+def test_lesson_draft_review_duration_and_content_save(app, site, request, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    with app.app_context():
+        course = Course(title="Earth science", objectives='["Interpret observations"]')
+        db.session.add_all([Module(title="Weather", course=course, learning_outcomes='["Read a forecast"]'),
+                            Module(title="Climate", course=course)])
+        db.session.commit()
+    monkeypatch.setattr("utils.api_key_manager.get_user_api_key", lambda sub: "mock-key")
+    factory = Mock()
+    monkeypatch.setattr("lib.generation.client.OpenAI", factory)
+    create = factory.return_value.responses.create
+    create.return_value = SimpleNamespace(status="completed", output=[], output_text=json.dumps({
+        "overview": "Understand rain", "content": "## Rainfall", "examples": "**A storm**",
+        "exercises": "Read the chart", "duration_minutes": 95,
+    }))
+    with signed_in(site, request) as page:
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto("/dashboard")
+        page.locator(".mode-toggle-label").click()
+        expect(page.locator(".mode-toggle-label")).to_have_attribute("data-mode", "teacher")
+        page.goto("/create_lesson")
+        page.fill("#title", "Rain")
+        page.click("#draft-lesson")
+        expect(page.locator("#module_id")).to_be_focused()
+        page.select_option("#module_id", label="Weather")
+        page.fill("#tags", "storms, water")
+        page.click("#draft-lesson")
+        expect(page.locator("#magic-fields input:checked")).to_have_count(5)
+        page.fill("#magic-instructions", "Use metric units")
+        page.click("#magic-generate")
+        expect(page.locator("#magic-suggestions")).to_contain_text("1 h 35 min")
+        prompt = json.loads(create.call_args.kwargs["input"])
+        assert prompt["module"]["learning_outcomes"] == ["Read a forecast"]
+        assert prompt["lesson"]["tags"] == ["storms", "water"]
+        assert prompt["author_guidance"] == "Use metric units"
+        page.get_by_label("Use Exercises").uncheck()
+        page.click("#magic-apply")
+        expect(page.locator("#estimated_hours")).to_have_value("1")
+        expect(page.locator("#estimated_minutes")).to_have_value("35")
+        expect(page.locator("#exercises")).to_have_value("")
+        expect(page.locator("#examples")).to_have_value("**A storm**")
+        expect(page.locator("#content")).to_have_value("## Rainfall")
+        with app.app_context():
+            assert Lesson.query.count() == 0
+        page.click("#toggle-preview")
+        expect(page.locator("#markdown-preview h2")).to_have_text("Rainfall")
+        page.click(".save-btn")
+        page.wait_for_url("**/edit_lesson/*")
+        expect(page.locator("#estimated_minutes")).to_have_value("35")
+        page.click("#draft-lesson")
+        expect(page.locator("#magic-fields input:checked")).to_have_count(1)
+        page.click("#magic-close")
+        create.return_value.output_text = '{"duration_minutes": 120}'
+        page.click('[data-draft="duration_minutes"]')
+        page.click("#magic-generate")
+        page.click("#magic-apply")
+        expect(page.locator("#estimated_minutes")).to_have_value("0")
+        page.click("#magic-undo")
+        expect(page.locator("#estimated_hours")).to_have_value("1")
+        expect(page.locator("#estimated_minutes")).to_have_value("35")
+        page.select_option("#module_id", label="Climate")
+        page.fill("#overview", "Unsaved guidance")
+        page.click('[data-tab="examples"]')
+        create.return_value.status = "incomplete"
+        page.click('[data-draft="examples"]')
+        page.click("#magic-generate")
+        expect(page.locator("#magic-message")).to_contain_text("stopped early")
+        expect(page.locator("#examples")).to_have_value("**A storm**")
+        create.return_value.status = "completed"
+        create.return_value.output_text = '{"examples": "Measure 5 mm"}'
+        page.click("#magic-generate")
+        page.click("#magic-apply")
+        prompt = json.loads(create.call_args.kwargs["input"])
+        assert prompt["module"]["title"] == "Climate"
+        assert prompt["lesson"]["overview"] == "Unsaved guidance"
+        assert prompt["requested_fields"] == ["examples"]
+        expect(page.locator("#content-status")).to_contain_text("Unsaved")
+        page.click("#save-lesson-content")
+        expect(page.locator("#content-status")).to_contain_text("All three content tabs saved")
+        page.reload()
+        expect(page.locator("#examples")).to_have_value("Measure 5 mm")
+        expect(page.locator("#overview")).to_have_value("Understand rain")
+        expect(page.locator("#module_id option:checked")).to_have_text("Weather")
+        assert create.call_count == 4 and not errors
