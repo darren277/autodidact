@@ -226,3 +226,18 @@ def test_drafts_can_be_deleted_and_json_decks_are_not_editable(app, client, env)
     assert r.status_code == 302 and r.headers["Location"].endswith(f"/view_lesson/{env.lesson}")
     with app.app_context():
         assert Deck.query.filter_by(slug=slug).first() is None
+
+
+def test_malformed_questions_are_not_stringified():
+    bad = [_q(None), _q("Bad choice", A=None), _q("Bad explanation") | {"explanation": {}},
+           _q("Bad answer") | {"correct": "A"}]
+    assert [q.question for q in clean(bad + [_q("Good?")])] == ["Good?"]
+
+
+def test_failed_generation_never_creates_a_deck(app, client, env):
+    _teacher(client)
+    env.fake.responses.batches = ["not an array"]
+    assert _generate(client, env.lesson).status_code == 302
+    with app.app_context():
+        assert Deck.query.count() == 0
+    assert len(env.fake.responses.calls) == 1
