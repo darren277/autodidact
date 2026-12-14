@@ -266,21 +266,16 @@ def move_objective(objective_id):
 @bp.post('/lessons/<int:lesson_id>/objectives/suggest')
 def suggest(lesson_id):
     from lib.edu.suggest import suggest_objectives
-    from lib.quiz.generate import GenerationError
-    from settings import ASSISTANT_REASONING_EFFORT, GPT_MODEL_ID
-    from utils.api_key_manager import get_user_api_key
+    from lib.generation.client import GenerationError
+    from routes.generation import generation_options
     lesson = _lesson(lesson_id)
     level = request.form.get('blooms_level') or ''
     try:
         level = normalize_blooms_level(level)
         if level is None:
             raise GenerationError("Pick a Bloom's level first.")
-        key = get_user_api_key(_user().sub)
-        if not key:
-            raise GenerationError('Add your OpenAI API key in Settings to get suggestions.')
-        found = suggest_objectives(lesson, level, request.form.get('count', 3, type=int) or 3, api_key=key,
-                                   model=GPT_MODEL_ID, reasoning_effort=ASSISTANT_REASONING_EFFORT,
-                                   avoid=[o.statement for o in lesson.objectives])
+        found = suggest_objectives(lesson, level, request.form.get('count', 3, type=int) or 3,
+                                   avoid=[o.statement for o in lesson.objectives], **generation_options(_user()))
     except (GenerationError, ValueError) as e:
         flash(str(e) if str(e) else "Pick a Bloom's level first.", 'error')
         return _objectives_page(lesson, level=level if level in BLOOMS_LEVELS else None, status=400)
