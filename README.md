@@ -130,6 +130,29 @@ picker, or change its module directly in the lesson editor. Detaching preserves
 the lesson and its progress. A module must be empty before it can be deleted
 through the editor.
 
+#### Structured generation for authoring
+
+Quiz drafts and Bloom's objective suggestions use `lib/generation/client.py`.
+After checking access, the route obtains the signed-in user's key and the
+configured model and reasoning effort through `routes.generation.generation_options`.
+Keep credentials, model choice, instructions and schemas on the server.
+
+For a new operation, define a `GenerationTask` alongside its prompt builder.
+Use a strict object schema with all properties required and no additional
+properties. For partial drafts, `task.for_fields(["overview"])` restricts the
+request and accepted reply to those fields without mutating the original task.
+Call `generate_json` with the task, prompt and resolved options.
+It checks the response status, refusals, JSON, field names and top-level types.
+Validate nested items, field constraints and educational rules in the domain
+module before returning suggestions. The client never writes to the database.
+Catch `GenerationError` at the route boundary to show the user a short message.
+
+Each call uses `store=False`, a 90-second SDK timeout and no automatic retries.
+Prompts are limited to 32,000 characters. The shared context helpers allow
+24,000 characters of lesson material and 6,000 characters of prior examples.
+Output budgets are 2,048 tokens for objectives and 8,192 for quiz questions.
+Use a fake Responses client in tests, as in `tests/test_generation_unit.py`.
+
 #### Docker & Kubernetes
 ```bash
 make docker-flask    # Build Docker image
