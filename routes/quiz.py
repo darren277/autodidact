@@ -21,7 +21,7 @@ Authoring generated quizzes (teacher mode) lives in routes/quiz_authoring.py.
 from datetime import datetime
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
-from sqlalchemy import case, func, or_
+from sqlalchemy import JSON, case, func, or_
 
 from database import db
 from lib.quiz import runs, schedule
@@ -158,11 +158,12 @@ def review_start():
     cards = [r.card.to_engine_card() for r in due]
 
     # Pair-card distractors come from each card's whole deck, not just the cards due.
+    # Pair cards can store missing choices as either SQL NULL or JSON null.
     deck_ids = {c.group for c in cards}
     pools = {}
     for deck_id, back in (db.session.query(DeckCard.deck_id, DeckCard.back)
                           .filter(DeckCard.deck_id.in_(deck_ids), DeckCard.retired_at.is_(None),
-                                  DeckCard.choices.is_(None))):
+                                  or_(DeckCard.choices.is_(None), DeckCard.choices == JSON.NULL))):
         pools.setdefault(deck_id, []).append(back)
 
     attempt = QuizAttempt(kind='review', deck_id=None, user_id=user.id, mode=mode, repeats=1)
