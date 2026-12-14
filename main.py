@@ -19,10 +19,11 @@ from routes.summarize import summarize_route
 from routes.testing import test_dashboard_route, test_dashboard_minimal_route
 from routes.tts import tts_route, generate_audio_route
 from routes.user_settings import settings_route, get_google_calendars_route
-from routes.views.courses import create_course_route, edit_course_route, delete_course_route
+from routes.views.courses import delete_course_route
+from routes.views.editor import edit_record
 from routes.views.dashboard import dashboard_route, toggle_mode_route
 from routes.views.lessons import view_lesson_route, preview_lesson_route
-from routes.views.modules import create_module_route, edit_module_route, view_module_route
+from routes.views.modules import view_module_route
 from routes.views.practice import practice_route
 from routes.views.notes import cornell_notes_route, digital_notebook_route, mindmap_route, stickynotes_route, \
     vintage_cards_route, augmented_notes_route
@@ -249,21 +250,39 @@ def submit_question():
 @app.route('/list_lessons')
 def list_lessons():
     from models.lessons import Lesson
-    lessons = Lesson.query.all()
+    lessons = Lesson.query.order_by(Lesson.module_id, Lesson.order, Lesson.id).all()
     return render_template('lessons/list.html', lessons=lessons, total_pages=1)
 
-@app.route('/create_lesson')
+@app.route('/create_lesson', methods=['GET', 'POST'])
 def create_lesson():
-    raise NotImplementedError
-    return render_template('lessons/add.html')
+    return edit_record('lesson')
 
-@app.route('/edit_lesson/<lesson_id>')
+
+@app.route('/edit_lesson/<int:lesson_id>', methods=['GET', 'POST'])
 def edit_lesson(lesson_id):
-    from models.lessons import Lesson
-    lesson = Lesson.query.get(lesson_id)
-    if not lesson:
-        return jsonify({"error": "Lesson not found"}), 404
-    return render_template('lessons/edit.html', lesson=lesson, topic=lesson.title)
+    return edit_record('lesson', lesson_id)
+
+
+@app.get('/authoring/files/<file_id>')
+def authoring_file(file_id):
+    from routes.views.editor_files import download
+    return download(file_id)
+
+
+@app.post('/delete_module/<int:module_id>')
+def delete_module(module_id):
+    from routes.curricula import _require_teacher
+    from models.lessons import Module
+    _require_teacher()
+    module = db.get_or_404(Module, module_id)
+    if module.lessons:
+        flash("Move or detach the module's lessons before deleting it.", "error")
+        return redirect(url_for("edit_module", module_id=module_id))
+    db.session.delete(module)
+    db.session.commit()
+    flash("Module deleted.", "success")
+    return redirect(url_for("list_modules"))
+
 
 @app.route('/view_lesson/<lesson_id>')
 def view_lesson(lesson_id):
@@ -309,17 +328,17 @@ def preview_lesson(lesson_id):
 
 @app.route('/list_modules')
 def list_modules():
-    from models.lessons import Module
-    modules = Module.query.all()
-    return render_template('modules/list.html', modules=modules, total_pages=1)
+    from models.lessons import Module, Course
+    modules = Module.query.order_by(Module.course_id, Module.order, Module.id).all()
+    return render_template('modules/list.html', modules=modules, courses=Course.query.all(), total_pages=1)
 
 @app.route('/create_module', methods=['GET', 'POST'])
 def create_module():
-    return create_module_route(db)
+    return edit_record('module')
 
-@app.route('/edit_module/<module_id>', methods=['GET', 'POST'])
+@app.route('/edit_module/<int:module_id>', methods=['GET', 'POST'])
 def edit_module(module_id):
-    return edit_module_route(db, module_id)
+    return edit_record('module', module_id)
 
 @app.route('/view_module/<module_id>')
 def view_module(module_id):
@@ -451,11 +470,11 @@ def list_courses():
 
 @app.route('/create_course', methods=['GET', 'POST'])
 def create_course():
-    return create_course_route(db)
+    return edit_record('course')
 
-@app.route('/edit_course/<course_id>', methods=['GET', 'POST'])
+@app.route('/edit_course/<int:course_id>', methods=['GET', 'POST'])
 def edit_course(course_id):
-    return edit_course_route(db, course_id)
+    return edit_record('course', course_id)
 
 @app.route('/view_course/<course_id>')
 def view_course(course_id):
@@ -472,7 +491,10 @@ def view_course(course_id):
                        state=progress.lesson_state, done=lambda l: l.id in progress.done_lessons)
     curricula = [link.curriculum for link in course.curriculum_links if link.curriculum.published
                  or link.curriculum.owner_id in (None, User.find_by_sub(session['user']['sub']).id)]
-    return render_template('courses/view.html', course=course, graph=graph, progress=progress,
+    from utils.render import markdown_to_html
+    return render_template('courses/view.html', course=course, overview_html=markdown_to_html(course.overview),
+                           ordered_modules=sorted(course.modules, key=lambda m: (m.order or 0, m.id)),
+                           graph=graph, progress=progress,
                            curricula=curricula)
 
 @app.route('/export_course/<int:course_id>.json')
