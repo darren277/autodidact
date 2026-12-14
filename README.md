@@ -130,6 +130,22 @@ picker, or change its module directly in the lesson editor. Detaching preserves
 the lesson and its progress. A module must be empty before it can be deleted
 through the editor.
 
+#### Guided tours
+
+Run `uv run python manage.py upgrade_db` to install migration 0009 before
+opening signed-in pages. Each account gets a separate dashboard invitation in
+student and teacher mode. Choose **Start tour** to explore navigation, or
+**Skip tour** to dismiss the invitation. **Pause** or Escape keeps the current
+step. Use **Resume tour** or **Replay tour** at the top of the page. Left and
+right arrows navigate steps, and Tab moves between controls.
+
+Tour definitions live in `lib/edu/tours.py`. Register a walkthrough under
+`PAGES[flask_endpoint][mode]` with a unique versioned key and a stable step ID
+for each matching `data-tour` attribute. Missing or hidden anchors are skipped.
+Pages without a dedicated tour reuse the navigation tour. The native dialog
+and local assets require no CDN. Progress is stored per account and tour key
+in `tour_progress`. Changing a key offers a fresh invitation.
+
 #### Planning a curriculum
 
 In Teacher mode, enter a title and choose **Draft curriculum** to draft an
