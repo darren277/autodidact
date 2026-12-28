@@ -110,6 +110,159 @@ uv run python manage.py seed_data        # Add sample data
 uv run python manage.py show_tables      # Display table contents
 ```
 
+#### Course, module and lesson editors
+
+Run `uv run python manage.py upgrade_db` before opening the editors. Migration
+0008 adds module difficulty, tags and the file storage table. Images and
+attachments are stored in PostgreSQL with a 10 MiB limit per file. Include
+these files when sizing database storage and backups.
+
+In Teacher mode, save a course, open it and use **Add Module**. Save the module
+before creating a lesson from it. The parent is preselected at each step.
+**Save** keeps the current publication status. **Publish** sets the published
+flag. These flags alone do not restrict access to drafts. The lesson editor's
+**Save lesson content** shortcut only saves the three Markdown tabs. Use the
+full form to save metadata, relationships and uploads. Once a lesson is saved,
+**Edit objectives** opens the dedicated objective editor.
+
+Detach a lesson to make it available in another module's unassigned lesson
+picker, or change its module directly in the lesson editor. Detaching preserves
+the lesson and its progress. A module must be empty before it can be deleted
+through the editor.
+
+#### Guided tours
+
+Run `uv run python manage.py upgrade_db` to install migration 0009 before
+opening signed-in pages. Each account gets a separate dashboard invitation in
+student and teacher mode. Choose **Start tour** to explore navigation, or
+**Skip tour** to dismiss the invitation. **Pause** or Escape keeps the current
+step. Use **Resume tour** or **Replay tour** at the top of the page. Left and
+right arrows navigate steps, and Tab moves between controls.
+
+The dashboard tours introduce the tools for each mode. Contextual invitations
+then appear on the pages you visit. Students can explore curricula, course and
+module navigation, lesson notes and alternate views, the assistant, completion,
+practice, spaced review and quiz attempts. Teachers can walk through editors,
+curriculum sequencing, objectives, lesson preview and quiz generation, review
+and publication. Both modes include Settings and Calendar. Each walkthrough
+only highlights controls. It never submits a form, starts a sync, generates
+content or answers a quiz question.
+
+Create and edit routes for the same editor share a checkpoint. Progress is
+specific to the workflow and mode, so opening another lesson does not restart
+a completed lesson tour.
+
+Tour definitions live in `lib/edu/tours.py`. Use `register`, `student` or
+`teacher` with Flask endpoints, a title and a stable step ID
+for each matching `data-tour` attribute. Missing or hidden anchors are skipped.
+Pages without a dedicated tour reuse the navigation tour. The native dialog
+and local assets require no CDN. Progress is stored per account and tour key
+in `tour_progress`. Changing a key offers a fresh invitation.
+
+#### Planning a curriculum
+
+In Teacher mode, enter a title and choose **Draft curriculum** to draft an
+overview or recommend a sequence of existing courses. **Generate draft** sends
+the current curriculum text, guidance, selections and course details to OpenAI
+using your Settings key. Recommendations use the catalog, including unpublished
+courses. Overview-only requests include just the selected courses as context.
+
+**Order by prerequisites** works without AI or an API key. Both workflows keep
+your selected courses and put prerequisites first. Review the numbered sequence,
+choose any additions and check which prerequisites would remain outside the
+curriculum. **Apply selected** updates the form. You can undo the draft or
+adjust positions manually before **Create** or **Save**. These tools leave course
+records, prerequisite links and publication settings unchanged.
+
+#### Drafting a course with AI
+
+In Teacher mode, enter a course title and choose **Draft course**, or use **Draft**
+beside a single field. The course-wide dialog selects empty fields by default.
+Select a filled text or hours field to request a replacement. Objectives and entry
+requirements always offer additions. Course identifiers, credits, term, publication
+status and prerequisite links remain under your control.
+
+**Generate draft** sends the current syllabus, selected prerequisite names and
+optional guidance to OpenAI using your own key from Settings. Existing courses
+also include up to 40 module titles in order and up to 10 visible curriculum titles.
+Each generation can incur charges. Review the suggestions, deselect anything you
+want to skip, then choose **Apply selected**. **Change options** lets you revise
+your guidance and generate again. **Undo draft** reverses the last application
+for fields you have not edited since. Save the form normally to keep your changes.
+
+#### Drafting a module with AI
+
+In Teacher mode, enter a module title and select the course it belongs to.
+Choose **Draft module** or use **Draft** beside Description, Learning Outcomes,
+Overview, Resources or Assessment. Review and undo work the same way as for
+courses. Learning outcomes are offered as individual additions. Check suggested
+resources before sharing them with learners.
+
+Generation uses the current form values, including difficulty, order, tags,
+selected prerequisites, related modules and lesson titles after pending additions
+and removals. It also sends the selected course's syllabus context and up to 20
+nearby module titles and positions. Switching courses updates this context before
+you save. Uploads and lesson bodies are excluded. Only the regular form submission
+changes the module or its relationships.
+
+#### Drafting a lesson with AI
+
+In Teacher mode, choose a module and enter a title. **Draft lesson** can suggest
+an overview, main content, worked examples, exercises and estimated duration.
+Use **Draft** beside any field for a narrower request. Review the Markdown and
+any existing video links before applying replacements. Duration is estimated in
+whole minutes and applied to hours and minutes together. The untouched 30-minute
+default on a new lesson is selected for estimation. Existing or edited times
+are kept unless selected.
+
+Suggestions use current editor text, difficulty, order, tags, prerequisite and
+related lesson titles, the selected module and its course, up to 12 nearby lesson
+titles and up to 12 saved learning objectives with Bloom's levels and acceptance
+criteria. Files, personal notes and video notes are excluded. Manage objectives
+separately in the objective editor.
+
+**Apply selected** changes the form only. **Save** persists the whole lesson.
+On an existing lesson, **Save lesson content** saves only Main Content, Examples
+and Exercises. Undo changes the editor, so save again to persist a reversal.
+
+#### Drafting objectives and revising quiz questions
+
+In the lesson's objective editor, select a revised Bloom's level and use
+**Draft objective** on a new or existing objective. Choose the statement,
+acceptance criteria or estimated minutes. The draft uses the current form and
+saved lesson text. Review each suggestion, apply it and save that objective
+before editing another. The existing batch suggestion form also lets you edit
+a suggested statement before adding it.
+
+Choose an objective when generating a quiz to link the new questions to it.
+The [quiz editor guide](docs/QUIZZES.md#generated-quizzes-teacher-mode) covers
+individual question replacement, distractors and explanations.
+
+#### Structured generation for authoring
+
+Curriculum, course, module, lesson and quiz drafts and Bloom's objective suggestions use `lib/generation/client.py`.
+After checking access, the route obtains the signed-in user's key and the
+configured model and reasoning effort through `routes.generation.generation_options`.
+Keep credentials, model choice, instructions and schemas on the server.
+
+For a new operation, define a `GenerationTask` alongside its prompt builder.
+Use a strict object schema with all properties required and no additional
+properties. For partial drafts, `task.for_fields(["overview"])` restricts the
+request and accepted reply to those fields without mutating the original task.
+Call `generate_json` with the task, prompt and resolved options.
+It checks the response status, refusals, JSON, field names and top-level types.
+Validate nested items, field constraints and educational rules in the domain
+module before returning suggestions. The client never writes to the database.
+Catch `GenerationError` at the route boundary to show the user a short message.
+
+Each call uses `store=False`, a 90-second SDK timeout and no automatic retries.
+Prompts are limited to 32,000 characters. The shared context helpers allow
+24,000 characters of lesson material and 6,000 characters of prior examples.
+Output budgets are 2,048 tokens for objectives and single-question replacements,
+1,536 for distractors or explanations, 8,192 for lesson drafts or quiz batches,
+and 4,096 for curriculum, course or module drafts.
+Use a fake Responses client in tests, as in `tests/test_generation_unit.py`.
+
 #### Docker & Kubernetes
 ```bash
 make docker-flask    # Build Docker image
@@ -204,7 +357,7 @@ Remaining tests are unit tests. Use assertions, since returning a boolean fails 
 
 The Chromium tests start a local server with CSRF enabled and block off-site
 requests. They cover curriculum drafts, course ordering, publishing and student
-navigation, quiz retries and resumption, and timed notes on a paused player.
+navigation, course-to-lesson authoring and uploads, quiz retries and resumption, and timed notes on a paused player.
 Review tests answer a deck, move one card's deadline into the past, and check
 that the first review answer determines the next interval even after retries.
 Run just the review scenarios with `uv run pytest -m ui -k spaced_review`.

@@ -686,3 +686,11 @@ textarea.form-control {
         grid-template-columns: 1fr;
     }
 }
+.content-card:fullscreen {
+    background: white;
+    overflow: auto;
+    padding: 1.5rem;
+}
+.content-card:fullscreen .editor-textarea {
+    min-height: 70vh;
+}

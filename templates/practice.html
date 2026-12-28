@@ -18,7 +18,7 @@
 
 {% macro exercise_card(item, open=False) %}
     <details class="practice-card" {% if open %}open{% endif %}>
-        <summary>
+        <summary data-tour="exercise">
             <span class="practice-title">{{ item.title }}</span>
             <span class="practice-meta">
                 {% if item.module_title %}<span>{{ item.module_title }}</span>{% endif %}
@@ -42,7 +42,7 @@
 
 {% block content %}
 <div class="practice-page">
-    <p class="practice-intro">
+    <p data-tour="practice" class="practice-intro">
         Work through these without looking back at the lesson first. Trying to recall an answer
         before checking it is one of the most effective ways to make it stick.
     </p>
@@ -53,7 +53,7 @@
 
     {% if decks %}
     <div class="quiz-page practice-quizzes">
-        <h2>Quiz yourself</h2>
+        <h2 data-tour="practice-decks">Quiz yourself</h2>
         {% if decks_are_suggestions %}
             <p class="practice-note">Decks for the lessons you study will show up here first. Meanwhile:</p>
         {% endif %}

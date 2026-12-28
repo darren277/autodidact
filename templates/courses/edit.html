@@ -1,11 +1,14 @@
 {% extends "base.html" %}
 
+{% from "magic_buttons.html" import magic, draft_bar, draft_dialog with context %}
+
 {% block title %}
-    {% if course.id %}Edit Course: {{ course.title }}{% else %}Create New Course{% endif %} | Educational Platform
+    {% if course.id %}Edit Course: {{ course.title or '' }}{% else %}Create New Course{% endif %} | Educational Platform
 {% endblock %}
 
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/edit.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/magic-buttons.css') }}">
 {% endblock %}
 
 {% block breadcrumb %}
@@ -15,7 +18,7 @@
 {% endblock %}
 
 {% block page_title %}
-    {% if course.id %}Edit Course: {{ course.title }}{% else %}Create New Course{% endif %}
+    {% if course.id %}Edit Course: {{ course.title or '' }}{% else %}Create New Course{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -25,26 +28,27 @@
             <input type="hidden" name="course_id" value="{{ course.id }}">
         {% endif %}
 
+        {{ draft_bar("course") }}
         <div class="form-layout">
             <div class="main-column">
                 <div class="content-card">
                     <div class="form-group">
                         <label for="title" class="required">Course Title</label>
-                        <input type="text" id="title" name="title" value="{{ course.title }}" required
+                        <input type="text" data-tour="title" id="title" name="title" maxlength="100" value="{{ course.title or '' }}" required
                                class="form-control" placeholder="Enter course title">
                     </div>
 
                     <div class="form-group">
-                        <label for="description" class="required">Description</label>
+                        <div class="magic-heading"><label for="description" class="required">Description</label> {{ magic('description', 'Description') }}</div>
                         <textarea id="description" name="description" class="form-control" rows="3"
-                                  placeholder="Brief description of this course" required>{{ course.description }}</textarea>
+                                  placeholder="Brief description of this course" required>{{ course.description or '' }}</textarea>
                     </div>
 
                     <div class="form-group">
-                        <label for="objectives" class="required">Course Objectives</label>
+                        <div class="magic-heading"><label for="objectives" class="required">Course Objectives</label> {{ magic('objectives', 'Course objectives') }}</div>
                         <div class="objectives-container">
                             <div id="objectives-list">
-                                {% if course.objectives %}
+                                {% if course.get_objectives() %}
                                     {% for objective in course.get_objectives() %}
                                         <div class="objective-item">
                                             <input type="text" name="objectives[]" value="{{ objective }}"
@@ -94,22 +98,22 @@
                                    class="form-control" placeholder="e.g. Winter 2027">
                         </div>
                         <div class="form-group">
-                            <label for="estimated_hours">Study Hours</label>
+                            <div class="magic-heading"><label for="estimated_hours">Study Hours</label> {{ magic('estimated_hours', 'Study hours') }}</div>
                             <input type="number" id="estimated_hours" name="estimated_hours" min="0" step="1"
                                    value="{{ course.estimated_hours if course.estimated_hours is not none else '' }}" class="form-control">
                         </div>
                     </div>
                     <div class="form-group">
-                        <label for="rationale">Who it's for and why</label>
+                        <div class="magic-heading"><label for="rationale">Who it's for and why</label> {{ magic('rationale', 'Audience and rationale') }}</div>
                         <textarea id="rationale" name="rationale" class="form-control" rows="3"
                                   placeholder="The audience, and what taking this course should let them do">{{ course.rationale or '' }}</textarea>
                     </div>
                     <div class="form-group">
                         <label for="prerequisite_courses">Prerequisite Courses</label>
-                        <select id="prerequisite_courses" name="prerequisite_courses[]" multiple class="form-control select-multiple">
+                        <select data-tour="requirements" id="prerequisite_courses" name="prerequisite_courses[]" multiple class="form-control select-multiple">
                             {% for other in other_courses %}
                                 <option value="{{ other.id }}" {% if other in course.prerequisites %}selected{% endif %}>
-                                    {% if other.code %}{{ other.code }} · {% endif %}{{ other.title }}
+                                    {% if other.code %}{{ other.code }} · {% endif %}{{ other.title or '' }}
                                 </option>
                             {% endfor %}
                         </select>
@@ -121,8 +125,8 @@
                     <div class="form-section-header">
                         <h2>Course Content</h2>
                         <div class="editor-controls">
-                            <button type="button" class="btn-outline-small" id="toggle-preview">Preview</button>
-                            <button type="button" class="btn-outline-small" id="toggle-fullscreen">
+                            <button type="button" class="btn-outline-small" id="toggle-preview" data-url="{{ url_for('preview_markdown') }}">Preview</button>
+                            <button type="button" class="btn-outline-small" id="toggle-fullscreen" aria-label="Toggle fullscreen">
                                 <i class="icon-fullscreen"></i>
                             </button>
                         </div>
@@ -135,11 +139,13 @@
                         </div>
 
                         <div id="tab-overview" class="tab-content active">
+                            {{ magic('overview', 'Overview') }}
                             <textarea id="overview" name="overview" class="form-control editor-textarea"
-                                      rows="15" placeholder="Course overview and introduction...">{{ course.overview }}</textarea>
+                                      rows="15" placeholder="Course overview and introduction...">{{ course.overview or '' }}</textarea>
                         </div>
 
                         <div id="tab-prerequisites" class="tab-content">
+                            {{ magic('requirements', 'Entry requirements') }}
                             <div class="prerequisites-container">
                                 <div id="prerequisites-list">
                                     {% if course.get_requirements() %}
@@ -174,20 +180,30 @@
 
         <!-- Form Actions -->
         <div class="form-actions">
-            <div class="action-buttons">
+            <div data-tour="save" class="action-buttons">
                 <button type="submit" class="btn btn-primary">
                     {% if course.id %}Update Course{% else %}Create Course{% endif %}
                 </button>
+                {% if not course.published %}
+                <button type="submit" class="btn publish-btn" name="action" value="publish">Publish Course</button>
+                {% endif %}
                 <a href="{{ url_for('list_courses') }}" class="btn btn-secondary">Cancel</a>
                 {% if course.id %}
-                    <button type="button" class="btn btn-danger" id="delete-course">Delete Course</button>
+                    <button type="submit" class="btn btn-danger" id="delete-course" formnovalidate
+                            formaction="{{ url_for('delete_course', course_id=course.id) }}"
+                            onclick="return confirm('Delete this course? This cannot be undone.')">Delete Course</button>
                 {% endif %}
             </div>
         </div>
     </form>
+    {{ draft_dialog("course") }}
 {% endblock %}
 
 {% block scripts %}
+{% if user.mode == 'teacher' %}
+<script defer src="{{ url_for('static', filename='js/magic-buttons.js') }}"></script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/edit-lessons.js') }}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         // Objectives management
@@ -232,75 +248,6 @@
             }
         });
 
-        // Tab functionality
-        const tabBtns = document.querySelectorAll('.tab-btn');
-        const tabContents = document.querySelectorAll('.tab-content');
-
-        tabBtns.forEach(btn => {
-            btn.addEventListener('click', function() {
-                const tabName = this.dataset.tab;
-                
-                // Remove active class from all tabs and contents
-                tabBtns.forEach(b => b.classList.remove('active'));
-                tabContents.forEach(c => c.classList.remove('active'));
-                
-                // Add active class to clicked tab and corresponding content
-                this.classList.add('active');
-                document.getElementById(`tab-${tabName}`).classList.add('active');
-            });
-        });
-
-        // Preview functionality
-        const togglePreviewBtn = document.getElementById('toggle-preview');
-        const markdownPreview = document.getElementById('markdown-preview');
-        const activeTabContent = document.querySelector('.tab-content.active');
-
-        if (togglePreviewBtn && markdownPreview && activeTabContent) {
-            togglePreviewBtn.addEventListener('click', function() {
-                const isPreviewVisible = markdownPreview.style.display === 'block';
-                
-                if (isPreviewVisible) {
-                    markdownPreview.style.display = 'none';
-                    activeTabContent.style.display = 'block';
-                    this.textContent = 'Preview';
-                } else {
-                    activeTabContent.style.display = 'none';
-                    markdownPreview.style.display = 'block';
-                    this.textContent = 'Edit';
-                    
-                    // Simple markdown preview
-                    const content = activeTabContent.querySelector('textarea')?.value || '';
-                    markdownPreview.innerHTML = content.replace(/\n/g, '<br>');
-                }
-            });
-        }
-
-        // Delete course functionality
-        const deleteCourseBtn = document.getElementById('delete-course');
-        if (deleteCourseBtn) {
-            deleteCourseBtn.addEventListener('click', function() {
-                if (confirm('Are you sure you want to delete this course? This action cannot be undone.')) {
-                    const courseId = {{ course.id or 'null' }};
-                    if (courseId) {
-                        fetch(`/delete_course/${courseId}`, {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                            },
-                        }).then(response => {
-                            if (response.ok) {
-                                window.location.href = '{{ url_for("list_courses") }}';
-                            } else {
-                                alert('Error deleting course');
-                            }
-                        }).catch(error => {
-                            console.error('Error:', error);
-                            alert('Error deleting course');
-                        });
-                    }
-                }
-            });
-        }
     });
 </script>
-{% endblock %} 
+{% endblock %}

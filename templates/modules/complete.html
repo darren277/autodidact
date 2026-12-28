@@ -27,7 +27,7 @@
             <h2>Almost there</h2>
             <p>{{ done }} of {{ total }} lessons marked complete. You can take the quiz now or finish these first:</p>
         {% endif %}
-        <div class="quiz-bar" title="Lessons complete">
+        <div data-tour="lesson-count" class="quiz-bar" title="Lessons complete">
             <div class="quiz-bar-fill" style="width: {{ (100 * done / total)|round|int if total else 0 }}%"></div>
         </div>
         <ul class="module-lessons">
@@ -41,7 +41,7 @@
         </ul>
     </div>
 
-    <h2 id="quiz">Quiz</h2>
+    <h2 data-tour="module-quiz" id="quiz">Quiz</h2>
     {% if decks %}
     <div class="quiz-decks">
         {% for deck in decks %}{{ deck_card(deck, counts.get(deck.id), history.get(deck.id)) }}{% endfor %}

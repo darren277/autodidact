@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 
+{% from "magic_buttons.html" import draft_dialog, draft_feedback, objective_picker with context %}
+
 {% block title %}Objectives: {{ lesson.title }} | Educational Platform{% endblock %}
 
 {% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/magic-buttons.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/curricula.css') }}">
 {% endblock %}
 
@@ -32,6 +35,11 @@
     </div>
     <label>Acceptance criteria <span class="curricula-meta">(how you'll know it's met)</span>
         <textarea name="acceptance_criteria" rows="2" class="form-control">{{ obj.acceptance_criteria or '' if obj else '' }}</textarea></label>
+    <div class="item-drafts">
+        <button type="button" class="magic-field" data-action="objective" data-id="{{ obj.id if obj else '' }}"
+                data-url="{{ url_for('generation.objective', lesson_id=lesson.id) }}">&#10022; Draft objective</button>
+        {{ draft_feedback() }}
+    </div>
     {% set others = candidates|rejectattr('id', 'equalto', obj.id if obj else None)|list %}
     {% if others %}
     <input type="hidden" name="prerequisites_present" value="1">
@@ -45,6 +53,7 @@
 {% endmacro %}
 
 {% block content %}
+{{ draft_dialog('objective') }}
 <div class="curricula-page objectives-page">
     <p class="curricula-intro">Each objective names one thing a learner can do after this lesson. Its Bloom's level
         says how demanding it is, from <em>remember</em> up to <em>create</em>.</p>
@@ -75,7 +84,7 @@
     <p class="curricula-empty">No objectives for this lesson yet.</p>
     {% endfor %}
 
-    <h2>Add an objective</h2>
+    <h2 data-tour="add">Add an objective</h2>
     <form method="post" action="{{ url_for('curricula.add_objective', lesson_id=lesson.id) }}" class="objective-card objective-form" id="add">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {{ objective_fields(None) }}
@@ -83,7 +92,7 @@
     </form>
 
     <h2>Suggestions</h2>
-    <form method="post" action="{{ url_for('curricula.suggest', lesson_id=lesson.id) }}" class="objective-card suggest-form">
+    <form method="post" action="{{ url_for('curricula.suggest', lesson_id=lesson.id) }}" data-tour="suggest" class="objective-card suggest-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <p class="curricula-meta">Drafts written from this lesson's content with your OpenAI key. Check each one before adding it.</p>
         <div class="objective-row">
@@ -96,7 +105,7 @@
                 </select></label>
             <label>How many <input type="number" name="count" min="1" max="6" value="3" class="form-control"></label>
         </div>
-        <button type="submit" class="btn btn-outline">Suggest objectives</button>
+        <button type="submit" class="btn btn-outline" data-busy="Drafting…">Suggest objectives</button>
     </form>
     {% if suggestions %}
     <ul class="suggestions">
@@ -104,9 +113,9 @@
         <li>
             <form method="post" action="{{ url_for('curricula.add_objective', lesson_id=lesson.id) }}" class="inline-form suggestion">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="statement" value="{{ s }}">
+                <input type="text" name="statement" value="{{ s }}" aria-label="Suggested statement" required>
                 <input type="hidden" name="blooms_level" value="{{ suggest_level }}">
-                <span>{{ s }}</span>
+
                 <button type="submit" class="btn btn-outline">Add</button>
             </form>
         </li>
@@ -114,4 +123,9 @@
     </ul>
     {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script defer src="{{ url_for('static', filename='js/quiz-edit.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/item-drafts.js') }}"></script>
 {% endblock %}

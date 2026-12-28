@@ -103,66 +103,68 @@ document.addEventListener('DOMContentLoaded', function() {
     const notesTextarea = document.getElementById('user-notes');
     const saveNotesBtn = document.getElementById('save-notes');
     const notesStatus = document.getElementById('notes-status');
-    let originalNotes = notesTextarea.value;
+    if (notesTextarea && saveNotesBtn && notesStatus) {
+        let originalNotes = notesTextarea.value;
 
-    // Initialize save button state
-    saveNotesBtn.disabled = true;
+        // Initialize save button state
+        saveNotesBtn.disabled = true;
 
-    notesTextarea.addEventListener('input', function() {
-        // Enable save button if content has changed
-        saveNotesBtn.disabled = notesTextarea.value === originalNotes;
-    });
-
-    // Save notes
-    saveNotesBtn.addEventListener('click', function() {
-        const noteContent = notesTextarea.value;
-
-        // Display saving status
-        notesStatus.className = '';
-        notesStatus.textContent = 'Saving...';
-
-        // Send to server
-        fetch('/api/save_notes', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-            },
-            body: JSON.stringify({
-                lesson_id: lessonData.id,
-                content: noteContent
-            })
-        })
-        .then(response => {
-            if (!response.ok) {
-                throw new Error('Failed to save notes');
-            }
-            return response.json();
-        })
-        .then(data => {
-            notesStatus.className = 'success';
-            notesStatus.textContent = 'Notes saved!';
-            originalNotes = noteContent;
-            saveNotesBtn.disabled = true;
-
-            // Clear status after 3 seconds
-            setTimeout(() => {
-                notesStatus.textContent = '';
-                notesStatus.className = '';
-            }, 3000);
-        })
-        .catch(error => {
-            notesStatus.className = 'error';
-            notesStatus.textContent = 'Error saving notes';
-            console.error('Error saving notes:', error);
-
-            // Clear status after 3 seconds
-            setTimeout(() => {
-                notesStatus.textContent = '';
-                notesStatus.className = '';
-            }, 3000);
+        notesTextarea.addEventListener('input', function() {
+            // Enable save button if content has changed
+            saveNotesBtn.disabled = notesTextarea.value === originalNotes;
         });
-    });
+
+        // Save notes
+        saveNotesBtn.addEventListener('click', function() {
+            const noteContent = notesTextarea.value;
+
+            // Display saving status
+            notesStatus.className = '';
+            notesStatus.textContent = 'Saving...';
+
+            // Send to server
+            fetch('/api/save_notes', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                },
+                body: JSON.stringify({
+                    lesson_id: lessonData.id,
+                    content: noteContent
+                })
+            })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Failed to save notes');
+                }
+                return response.json();
+            })
+            .then(data => {
+                notesStatus.className = 'success';
+                notesStatus.textContent = 'Notes saved!';
+                originalNotes = noteContent;
+                saveNotesBtn.disabled = true;
+
+                // Clear status after 3 seconds
+                setTimeout(() => {
+                    notesStatus.textContent = '';
+                    notesStatus.className = '';
+                }, 3000);
+            })
+            .catch(error => {
+                notesStatus.className = 'error';
+                notesStatus.textContent = 'Error saving notes';
+                console.error('Error saving notes:', error);
+
+                // Clear status after 3 seconds
+                setTimeout(() => {
+                    notesStatus.textContent = '';
+                    notesStatus.className = '';
+                }, 3000);
+            });
+        });
+    }
 
     // Mark lesson as complete
     const completeBtn = document.querySelector('.btn-progress[data-action="mark-complete"]');
@@ -281,13 +283,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // On page load, try DB first, fallback to localStorage
     // In preview (a teacher viewing as a student) there's no chat to show.
-    if (!lessonData.preview) loadChatFromDB();
+
 
     // --- Chat UI logic below ---
     
     // Chat functionality
     const questionForm = document.getElementById('question-form');
     const chatMessages = document.getElementById('chat-messages');
+    if (chatMessages && !lessonData.preview) loadChatFromDB();
     const chatLoading = document.getElementById('chat-loading');
     const clearChatBtn = document.getElementById('clear-chat');
     let currentEventSource = null;

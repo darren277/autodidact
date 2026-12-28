@@ -15,17 +15,17 @@
 
 {% block content %}
 <div class="curricula-page">
-    <p class="curricula-intro">A curriculum is a set of courses in order, with prerequisites between them.
+    <p data-tour="paths" class="curricula-intro">A curriculum is a set of courses in order, with prerequisites between them.
         Open one to see what you can learn next.</p>
     {% if teacher %}
-    <p><a href="{{ url_for('curricula.create') }}" class="btn btn-primary">New curriculum</a></p>
+    <p><a data-tour="new-path" href="{{ url_for('curricula.create') }}" class="btn btn-primary">New curriculum</a></p>
     {% endif %}
 
     {% if rows %}
     <div class="curricula-list">
         {% for row in rows %}
         {% set cur = row.curriculum %}
-        <a class="curriculum-card" href="{{ url_for('curricula.view', curriculum_id=cur.id) }}">
+        <a data-tour="path" class="curriculum-card" href="{{ url_for('curricula.view', curriculum_id=cur.id) }}">
             <span class="curriculum-title">{{ cur.title }}{% if not cur.published %} <span class="badge-draft">Draft</span>{% endif %}</span>
             {% if cur.description %}<span class="curriculum-desc">{{ cur.description|truncate(160) }}</span>{% endif %}
             <span class="curriculum-meta">{{ cur.courses|length }} course{{ '' if cur.courses|length == 1 else 's' }}

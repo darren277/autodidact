@@ -18,16 +18,17 @@ published generated decks; decks imported from decks/*.json are edited in their 
 import secrets
 from datetime import datetime
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy import func
 
 from database import db
 from lib.quiz import generate
+from lib.quiz.revision import revise_question
 from lib.quiz.authoring import LETTERS, can_edit, edited_question, publish_draft, update_details
-from lib.quiz.generate import GenerationError
+from lib.generation.client import GenerationError
 from models.quiz import Deck, DeckCard, QuizAnswer, front_key
 from models.user import User
-from settings import ASSISTANT_REASONING_EFFORT, GPT_MODEL_ID
+from routes.generation import generation_options
 
 bp = Blueprint('quiz_authoring', __name__)
 
@@ -50,17 +51,28 @@ def _editable_deck(slug) -> tuple[Deck, User]:
     return deck, user
 
 
-def _api_key(user) -> str | None:
-    from utils.api_key_manager import get_user_api_key
-    return get_user_api_key(user.sub)
+def _material(deck):
+    if deck.lesson is not None:
+        return deck.lesson
+    if deck.module is not None:
+        return generate.module_material(deck.module, brief=deck.description)
+    return None
 
 
-def _generate(lesson, count, user, avoid=()):
-    key = _api_key(user)
-    if not key:
-        raise GenerationError("Add your OpenAI API key in Settings to generate questions.")
-    return generate.generate_questions(lesson, count, api_key=key, model=GPT_MODEL_ID,
-                                       reasoning_effort=ASSISTANT_REASONING_EFFORT, avoid=list(avoid))
+def _target(material, selected):
+    """Resolve only objectives taught in this lesson or module."""
+    if selected in (None, ""):
+        return None
+    if material is not None:
+        for obj in material.objectives:
+            if str(obj.id) == str(selected):
+                return obj
+    raise GenerationError("Choose an objective from this lesson or module.")
+
+
+def _generate(lesson, count, user, avoid=(), objective=None):
+    return generate.generate_questions(objective.lesson if objective else lesson, count, objective=objective,
+                                       avoid=list(avoid), **generation_options(user))
 
 
 def _count():
@@ -76,7 +88,8 @@ def generate_for_lesson(lesson_id):
     lesson = db.session.get(Lesson, lesson_id) or abort(404)
     user = _user()
     try:
-        questions = _generate(lesson, _count(), user)
+        objective = _target(lesson, request.form.get("objective_id"))
+        questions = _generate(lesson, _count(), user, objective=objective)
     except GenerationError as e:
         flash(str(e), 'error')
         return redirect(url_for('view_lesson', lesson_id=lesson.id))
@@ -87,7 +100,7 @@ def generate_for_lesson(lesson_id):
                 lesson_id=lesson.id, module_id=lesson.module_id)
     db.session.add(deck)
     db.session.flush()
-    added = generate.add_to_deck(deck, questions)
+    added = generate.add_to_deck(deck, questions, objective_id=objective.id if objective else None)
     db.session.commit()
     flash(f"Generated {added} questions. Check them over, then publish.", 'success')
     return redirect(url_for('quiz_authoring.edit', slug=deck.slug))
@@ -96,19 +109,17 @@ def generate_for_lesson(lesson_id):
 @bp.post('/quizzes/<slug>/generate')
 def generate_more(slug):
     deck, user = _editable_deck(slug)
-    if deck.lesson is not None:
-        material = deck.lesson
-    elif deck.module is not None:  # a module-level quiz (e.g. an exam): draw on every lesson
-        material = generate.module_material(deck.module, brief=deck.description)
-    else:
+    material = _material(deck)
+    if material is None:
         flash("This quiz isn't attached to a lesson or module, so there's nothing to generate from.", 'error')
         return redirect(url_for('quiz_authoring.edit', slug=slug))
     try:
-        questions = _generate(material, _count(), user, avoid=[c.front for c in deck.active_cards()])
+        objective = _target(material, request.form.get("objective_id"))
+        questions = _generate(material, _count(), user, avoid=[c.front for c in deck.cards], objective=objective)
     except GenerationError as e:
         flash(str(e), 'error')
         return redirect(url_for('quiz_authoring.edit', slug=slug))
-    added = generate.add_to_deck(deck, questions)
+    added = generate.add_to_deck(deck, questions, objective_id=objective.id if objective else None)
     db.session.commit()
     flash(f"Added {added} questions." if added else "No new questions this time (all duplicates).",
           'success' if added else 'warning')
@@ -123,7 +134,9 @@ def edit(slug):
     answered = dict(db.session.query(QuizAnswer.card_id, func.count())
                     .filter(QuizAnswer.card_id.in_([c.id for c in deck.cards] or [-1]))
                     .group_by(QuizAnswer.card_id).all())
+    material = _material(deck)
     return render_template('quiz/edit.html', active_page='quizzes', deck=deck, cards=deck.active_cards(),
+                           objectives=material.objectives if material else [],
                            answered=answered, letters=LETTERS, min_count=generate.MIN_COUNT,
                            max_count=generate.MAX_COUNT, default_count=generate.DEFAULT_COUNT)
 
@@ -149,6 +162,25 @@ def _own_card(deck, card_id) -> DeckCard:
     return card
 
 
+@bp.post('/quizzes/<slug>/cards/<int:card_id>/suggest')
+def suggest_card(slug, card_id):
+    deck, user = _editable_deck(slug)
+    _own_card(deck, card_id)
+    material = _material(deck)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or material is None or deck.kind != "questions":
+        return jsonify(error="Select a question with lesson or module material."), 400
+    try:
+        objective = _target(material, body.get("objective_id"))
+        result = revise_question(
+            objective.lesson if objective else material, body.get("action"), body.get("values"),
+            body.get("instructions", ""), objective=objective, avoid=[c.front for c in deck.cards],
+            **generation_options(user))
+    except GenerationError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(suggestions=result)
+
+
 @bp.post('/quizzes/<slug>/cards/<int:card_id>')
 def update_card(slug, card_id):
     deck, _ = _editable_deck(slug)
@@ -156,11 +188,15 @@ def update_card(slug, card_id):
     anchor = url_for('quiz_authoring.edit', slug=slug) + f'#card-{card.id}'
     form = request.form
     try:
+        objective_id = card.objective_id
+        if "objective_id" in form:
+            target = _target(_material(deck), form.get("objective_id"))
+            objective_id = target.id if target else None
         edit = edited_question(
             form.get('question', ''), {k: form.get(f'choice_{k}', '') for k in LETTERS},
             form.getlist('correct'), form.get('explanation', ''),
         )
-    except ValueError as exc:
+    except (ValueError, GenerationError) as exc:
         flash(str(exc), 'error')
         return redirect(anchor)
     key = front_key(edit.question)
@@ -170,11 +206,18 @@ def update_card(slug, card_id):
         flash("Another question in this quiz already has that text.", 'error')
         return redirect(anchor)
 
+    if (form.get("replace_card") == "1" and key != card.front_key
+            and QuizAnswer.query.filter_by(card_id=card.id).first()):
+        # A different question must not inherit the original card's review history.
+        card.retired_at = datetime.utcnow()
+        card = DeckCard(deck_id=deck.id, position=card.position, back="")
+        db.session.add(card)
+    card.objective_id = objective_id
     card.front, card.front_key = edit.question, key
     card.choices, card.correct, card.explanation = edit.choices, edit.correct, edit.explanation
     db.session.commit()
     flash("Question saved.", 'success')
-    return redirect(anchor)
+    return redirect(url_for('quiz_authoring.edit', slug=slug) + f'#card-{card.id}')
 
 
 @bp.post('/quizzes/<slug>/cards/<int:card_id>/remove')

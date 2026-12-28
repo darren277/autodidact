@@ -1525,3 +1525,6 @@
 .lesson-quiz form { margin: 0; }
 .lesson-quiz-draft { font-size: 0.75em; font-weight: 600; background: #fff3d6; color: #7a5400; border-radius: 4px; padding: 1px 6px; }
 .lesson-quiz-edit { display: inline-block; margin-top: 6px; font-size: 0.9em; }
+
+.quiz-generate .objective-picker { display: block; width: 100%; margin-bottom: 8px; }
+.quiz-generate .objective-picker select { display: block; width: 100%; margin-top: 4px; padding: 6px; }

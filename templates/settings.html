@@ -108,7 +108,7 @@
                     <button type="button" class="toggle-password" onclick="togglePasswordVisibility()">
                         Show/Hide API Key
                     </button>
-                    <div id="apiKeyStatus" class="api-key-status {% if user.has_api_key %}set{% else %}not-set{% endif %}">
+                    <div data-tour="key" id="apiKeyStatus" class="api-key-status {% if user.has_api_key %}set{% else %}not-set{% endif %}">
                         {% if user.has_api_key %}
                             ✓ API Key is set (leave the field blank to keep it)
                         {% else %}
@@ -126,7 +126,7 @@
                             <div class="api-key-status {{ 'set' if category == 'success' else 'not-set' }}">{{ message }}</div>
                         {% endfor %}
                     {% endwith %}
-                    <div id="googleCalendarStatus" class="api-key-status {% if user.google_connected %}set{% else %}not-set{% endif %}">
+                    <div data-tour="connection" id="googleCalendarStatus" class="api-key-status {% if user.google_connected %}set{% else %}not-set{% endif %}">
                         {% if user.google_connected %}
                             ✓ Connected{% if user.google_email %} as {{ user.google_email }}{% endif %}
                         {% elif not user.google_configured %}
@@ -153,7 +153,7 @@
                     {% endif %}
                 </div>
 
-                <button type="submit" class="save-btn">Save Settings</button>
+                <button type="submit" data-tour="save-settings" class="save-btn">Save Settings</button>
             </form>
         </div>
     </div>

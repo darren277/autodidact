@@ -1,24 +1,4 @@
 document.addEventListener('DOMContentLoaded', function() {
-    // Learning Objectives (for lessons)
-    const objectivesList = document.getElementById('learning-objectives-list');
-    const addObjectiveBtn = document.getElementById('add-objective');
-
-    if (addObjectiveBtn && objectivesList) {
-        addObjectiveBtn.addEventListener('click', function() {
-            const newObjective = document.createElement('div');
-            newObjective.className = 'objective-item';
-            newObjective.innerHTML = `
-                <input type="text" name="learning_objectives[]" class="form-control" placeholder="Learning objective">
-                <button type="button" class="remove-objective" title="Remove objective">✕</button>
-            `;
-            objectivesList.appendChild(newObjective);
-
-            // Focus on the new input
-            const input = newObjective.querySelector('input');
-            input.focus();
-        });
-    }
-
     // Learning Outcomes (for modules)
     const outcomesList = document.getElementById('learning-outcomes-list');
     const addOutcomeBtn = document.getElementById('add-outcome');
@@ -39,18 +19,8 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Remove objective handlers (including existing ones)
-    document.addEventListener('click', function(e) {
-        if (e.target.classList.contains('remove-objective')) {
-            const objectiveItem = e.target.closest('.objective-item');
-            if (objectivesList.children.length > 1) {
-                objectiveItem.remove();
-            } else {
-                // If it's the last one, just clear the input
-                const input = objectiveItem.querySelector('input');
-                input.value = '';
-            }
-        }
+    outcomesList?.addEventListener('click', event => {
+        event.target.closest('.remove-objective')?.closest('.objective-item').remove();
     });
 
     // Tab switching in editor
@@ -71,6 +41,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const targetTab = document.getElementById(`tab-${tabName}`);
                 if (targetTab) {
                     targetTab.classList.add('active');
+                    togglePreviewBtn.disabled = !targetTab.querySelector('textarea');
                 }
             });
         });
@@ -123,7 +94,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     let previewVersion = 0;
-    if (insertVideo && togglePreviewBtn && markdownPreview && editorContainer) {
+    if (togglePreviewBtn && markdownPreview && editorContainer) {
         togglePreviewBtn.addEventListener('click', async function() {
             const version = ++previewVersion;
             const activeTab = document.querySelector('.tab-content.active');
@@ -137,7 +108,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 markdownPreview.style.display = 'none';
                 activeTab.style.display = '';
                 markdownPreview.replaceChildren();
-                insertVideo.disabled = false;
+                if (insertVideo) insertVideo.disabled = false;
                 togglePreviewBtn.textContent = 'Preview';
             } else {
                 // Show preview
@@ -145,7 +116,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 activeTab.style.display = 'none';
                 togglePreviewBtn.textContent = 'Edit';
 
-                insertVideo.disabled = true;
+                if (insertVideo) insertVideo.disabled = true;
                 markdownPreview.textContent = 'Loading preview...';
                 try {
                     const response = await fetch(togglePreviewBtn.dataset.url, {
@@ -158,7 +129,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     const data = await response.json();
                     if (version !== previewVersion) return;
                     markdownPreview.innerHTML = data.html;
-                    embedLessonVideos(markdownPreview);
+                    if (insertVideo) embedLessonVideos(markdownPreview);
                 } catch {
                     if (version === previewVersion) markdownPreview.textContent = 'Preview unavailable. Try again.';
                 }
@@ -189,170 +160,89 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    const lessonForm = document.getElementById('lesson-form');
+    lessonForm?.addEventListener('submit', event => {
+        const content = lessonForm.elements.content;
+        if (content.value.trim()) return;
+        event.preventDefault();
+        document.querySelector('[data-tab="content"]').click();
+        content.setCustomValidity('Enter the main lesson content.');
+        content.reportValidity();
+        content.setCustomValidity('');
+    });
+
     // Featured image preview
     const featuredImageInput = document.getElementById('featured_image');
     const featuredImagePreview = document.getElementById('featured-image-preview');
     const removeFeaturedImageBtn = document.getElementById('remove-featured-image');
     const removeFeaturedImageInput = document.getElementById('remove_featured_image');
 
-    if (featuredImageInput && featuredImagePreview) {
-        featuredImageInput.addEventListener('change', function() {
-            if (this.files && this.files[0]) {
-                const reader = new FileReader();
-
-                reader.onload = function(e) {
-                    featuredImagePreview.innerHTML = `<img src="${e.target.result}" alt="Featured image">`;
-                    featuredImagePreview.classList.add('has-image');
-
-                    if (removeFeaturedImageInput) {
-                        removeFeaturedImageInput.value = "0";
-                    }
-                };
-
-                reader.readAsDataURL(this.files[0]);
-            }
-        });
-    }
-
-    if (removeFeaturedImageBtn && featuredImagePreview && featuredImageInput) {
-        removeFeaturedImageBtn.addEventListener('click', function() {
-            featuredImagePreview.innerHTML = `<div class="placeholder-text">No image selected</div>`;
-            featuredImagePreview.classList.remove('has-image');
-            featuredImageInput.value = '';
-            if (removeFeaturedImageInput) {
-                removeFeaturedImageInput.value = "1";
-            }
-        });
-    }
-
-    // Attachment file upload
-    const attachmentFilesInput = document.getElementById('attachment_files');
-    const attachmentsContainer = document.getElementById('attachments-container');
-
-    if (attachmentFilesInput && attachmentsContainer) {
-        attachmentFilesInput.addEventListener('change', function() {
-            if (this.files && this.files.length > 0) {
-                for (let i = 0; i < this.files.length; i++) {
-                    const file = this.files[i];
-                    const fileSize = formatFileSize(file.size);
-
-                    const newAttachment = document.createElement('div');
-                    newAttachment.className = 'attachment-item';
-                    newAttachment.dataset.name = file.name;
-                    newAttachment.innerHTML = `
-                        <div class="attachment-icon">
-                            <i class="icon-file"></i>
-                        </div>
-                        <div class="attachment-info">
-                            <div class="attachment-name">${file.name}</div>
-                            <div class="attachment-size">${fileSize}</div>
-                        </div>
-                        <div class="attachment-actions">
-                            <button type="button" class="remove-new-attachment btn-text-small">
-                                <i class="icon-trash-small"></i>
-                            </button>
-                        </div>
-                    `;
-                    attachmentsContainer.appendChild(newAttachment);
-                }
-            }
-        });
-    }
-
-    // Remove attachment handlers
-    document.addEventListener('click', function(e) {
-        if (e.target.classList.contains('remove-attachment') ||
-            e.target.closest('.remove-attachment')) {
-            const button = e.target.classList.contains('remove-attachment') ?
-                  e.target : e.target.closest('.remove-attachment');
-            const attachmentId = button.dataset.id;
-            const attachmentItem = button.closest('.attachment-item');
-
-            // Create a hidden input to track which attachments to remove
-            const removeInput = document.createElement('input');
-            removeInput.type = 'hidden';
-            removeInput.name = 'remove_attachments[]';
-            removeInput.value = attachmentId;
-            document.getElementById('lesson-form').appendChild(removeInput);
-
-            attachmentItem.remove();
-        }
-
-        if (e.target.classList.contains('remove-new-attachment') ||
-            e.target.closest('.remove-new-attachment')) {
-            const button = e.target.classList.contains('remove-new-attachment') ?
-                  e.target : e.target.closest('.remove-new-attachment');
-            const attachmentItem = button.closest('.attachment-item');
-            attachmentItem.remove();
-        }
+    let previewUrl;
+    featuredImageInput?.addEventListener('change', () => {
+        const file = featuredImageInput.files[0];
+        if (!file) return;
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        const image = new Image();
+        image.src = previewUrl = URL.createObjectURL(file);
+        image.alt = 'Featured image';
+        featuredImagePreview.replaceChildren(image);
+        featuredImagePreview.classList.add('has-image');
+        removeFeaturedImageBtn.hidden = false;
+        removeFeaturedImageInput.value = '0';
     });
 
-    // Helper function to format file size
-    function formatFileSize(bytes) {
-        if (bytes === 0) return '0 Bytes';
+    removeFeaturedImageBtn?.addEventListener('click', () => {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        featuredImagePreview.textContent = 'No image selected';
+        featuredImagePreview.classList.remove('has-image');
+        featuredImageInput.value = '';
+        removeFeaturedImageInput.value = '1';
+        removeFeaturedImageBtn.hidden = true;
+    });
 
-        const k = 1024;
-        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-        const i = Math.floor(Math.log(bytes) / Math.log(k));
-
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    const uploads = document.getElementById('attachment_files');
+    const container = document.getElementById('attachments-container');
+    const pending = [];
+    function syncFiles() {
+        const transfer = new DataTransfer();
+        pending.forEach(file => transfer.items.add(file));
+        uploads.files = transfer.files;
     }
 
-    // Fullscreen toggle
-    const toggleFullscreenBtn = document.getElementById('toggle-fullscreen');
-    const editorTabs = document.getElementById('editor-tabs');
+    uploads?.addEventListener('change', () => {
+        for (const file of uploads.files) {
+            pending.push(file);
+            const row = document.createElement('div');
+            row.className = 'attachment-item';
+            row.textContent = file.name;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.textContent = 'Remove';
+            remove.addEventListener('click', () => {
+                pending.splice(pending.indexOf(file), 1);
+                syncFiles();
+                row.remove();
+            });
+            row.append(remove);
+            container.append(row);
+        }
+        syncFiles();
+    });
 
-    if (toggleFullscreenBtn && editorContainer && editorTabs) {
-        toggleFullscreenBtn.addEventListener('click', function() {
-            editorContainer.classList.toggle('fullscreen');
+    container?.addEventListener('click', event => {
+        const button = event.target.closest('.remove-attachment');
+        if (!button) return;
+        const removal = document.createElement('input');
+        removal.type = 'hidden';
+        removal.name = 'remove_attachments[]';
+        removal.value = button.dataset.id;
+        button.form.append(removal);
+        button.closest('.attachment-item').remove();
+    });
 
-            if (editorContainer.classList.contains('fullscreen')) {
-                editorContainer.style.position = 'fixed';
-                editorContainer.style.top = '0';
-                editorContainer.style.left = '0';
-                editorContainer.style.width = '100%';
-                editorContainer.style.height = '100%';
-                editorContainer.style.zIndex = '1000';
-                editorContainer.style.backgroundColor = 'white';
-                editorTabs.style.position = 'sticky';
-                editorTabs.style.top = '0';
-                document.body.style.overflow = 'hidden';
-
-                // Expand the active textarea
-                const activeTab = document.querySelector('.tab-content.active');
-                if (activeTab) {
-                    const activeTextarea = activeTab.querySelector('textarea');
-                    if (activeTextarea) {
-                        activeTextarea.style.height = 'calc(100vh - 100px)';
-                    }
-                }
-
-                // Change icon
-                this.innerHTML = '<i class="icon-exit-fullscreen"></i>';
-            } else {
-                editorContainer.style.position = '';
-                editorContainer.style.top = '';
-                editorContainer.style.left = '';
-                editorContainer.style.width = '';
-                editorContainer.style.height = '';
-                editorContainer.style.zIndex = '';
-                editorContainer.style.backgroundColor = '';
-                editorTabs.style.position = '';
-                editorTabs.style.top = '';
-                document.body.style.overflow = '';
-
-                // Reset textarea height
-                const activeTab = document.querySelector('.tab-content.active');
-                if (activeTab) {
-                    const activeTextarea = activeTab.querySelector('textarea');
-                    if (activeTextarea) {
-                        activeTextarea.style.height = '';
-                    }
-                }
-
-                // Change icon back
-                this.innerHTML = '<i class="icon-fullscreen"></i>';
-            }
-        });
-    }
+    const fullscreen = document.getElementById('toggle-fullscreen');
+    fullscreen?.addEventListener('click', () => {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else editorContainer.closest('.content-card').requestFullscreen();
+    });
 });

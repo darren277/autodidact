@@ -107,3 +107,11 @@
 .quiz-generate { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .quiz-generate select { padding: 5px; }
 .quiz-edit-link { margin: 8px 0 0; font-size: 0.9em; }
+
+.quiz-edit .objective-picker {
+    width: 100%; display: block; margin-bottom: 10px; font-size: .9rem;
+}
+.objective-picker select {
+    display: block; width: 100%; max-width: 100%; margin-top: 4px;
+    padding: 7px; border: 1px solid var(--border-color); border-radius: 5px;
+}

@@ -17,7 +17,7 @@
 
 {% block content %}
 <div class="curricula-page">
-    <div class="curriculum-actions">
+    <div data-tour="manage" class="curriculum-actions">
         {% if not curriculum.published %}<span class="badge-draft">Draft: only you can see it</span>{% endif %}
         {% if can_edit %}
         <a href="{{ url_for('curricula.edit', curriculum_id=curriculum.id) }}" class="btn btn-outline">Edit curriculum</a>
@@ -28,7 +28,7 @@
     {% if curriculum.description %}<p class="curriculum-description">{{ curriculum.description }}</p>{% endif %}
 
     <section class="learn-next">
-        <h2>Learn next</h2>
+        <h2 data-tour="next">Learn next</h2>
         {% if progress.learnable %}
         <ol class="learn-next-list">
             {% for lesson in progress.learnable[:6] %}
@@ -48,7 +48,7 @@
 
     {{ prerequisite_graph(graph, "Courses in this curriculum and their prerequisites.") }}
 
-    <h2>Courses</h2>
+    <h2 data-tour="course-list">Courses</h2>
     <ol class="curriculum-courses">
         {% for course in courses %}
         {% set counts = progress.course_counts(course) %}

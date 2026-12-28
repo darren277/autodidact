@@ -58,6 +58,7 @@ def settings_route(db):
     session.modified = True
     cred = user.google_credential
     display_user = {
+        'mode': session['user'].get('mode', 'student'),
         'email': user.email,
         'name': user.name,
         'sub': user.sub,

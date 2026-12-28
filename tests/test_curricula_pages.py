@@ -262,3 +262,50 @@ def test_suggest_objectives_against_a_fake_model():
     bad = SimpleNamespace(responses=FakeResponses("not json"))
     with pytest.raises(GenerationError, match="wasn't valid"):
         suggest_objectives(lesson, "apply", api_key="k", model="m", client=bad)
+
+
+def test_suggestion_request_uses_current_user_and_only_previews(app, client, world, monkeypatch):
+    from unittest.mock import Mock
+
+    _teacher(client)
+    with app.app_context():
+        sub = db.session.get(User, world.user).sub
+        db.session.get(Lesson, world.l1).content = "Store a variable and use its value. " * 10
+        db.session.commit()
+    lookup = Mock(return_value="teacher-key")
+    monkeypatch.setattr("utils.api_key_manager.get_user_api_key", lookup)
+    monkeypatch.setattr("routes.generation.GPT_MODEL_ID", "configured-model")
+    monkeypatch.setattr("routes.generation.ASSISTANT_REASONING_EFFORT", None)
+    factory = Mock()
+    monkeypatch.setattr("lib.generation.client.OpenAI", factory)
+    create = factory.return_value.responses.create
+    create.return_value = SimpleNamespace(status="completed", output=[],
+                                          output_text='{"objectives":["Use a variable in a sum"]}')
+    url = f"/lessons/{world.l1}/objectives/suggest"
+    response = client.post(url, data={"blooms_level": "apply", "model": "ignored", "api_key": "ignored"})
+    assert response.status_code == 200 and b"Use a variable in a sum" in response.data
+    lookup.assert_called_once_with(sub)
+    assert factory.call_args.kwargs["api_key"] == "teacher-key"
+    assert create.call_args.kwargs["model"] == "configured-model"
+    assert "reasoning" not in create.call_args.kwargs
+    create.return_value.status = "incomplete"
+    response = client.post(url, data={"blooms_level": "apply"})
+    assert response.status_code == 400 and b"stopped early" in response.data
+    with app.app_context():
+        assert LearningObjective.query.filter_by(lesson_id=world.l1).count() == 0
+
+
+def test_curriculum_sequence_access_and_preview(app, client, world, monkeypatch):
+    url = "/api/generation/curriculum"
+    body = {"action": "sequence", "curriculum_id": world.cur, "selected": [{"id": world.methods}]}
+    assert client.post(url, json=body).status_code == 403
+    _teacher(client)
+    monkeypatch.setattr("utils.api_key_manager.get_user_api_key", lambda sub: None)
+    assert client.post(url, json={**body, "curriculum_id": world.hidden}).status_code == 404
+    assert client.post(url, json={**body, "selected": [{"id": True}]}).status_code == 400
+    assert client.post(url, json={**body, "action": "draft"}).status_code == 400
+    preview = client.post(url, json=body).get_json()["suggestions"]["courses"]
+    assert [c["id"] for c in preview if c["selected"]] == [world.methods]
+    assert {c["id"] for c in preview[:-1]} == {world.stats, world.intro}
+    with app.app_context():
+        assert [c.id for c in db.session.get(Curriculum, world.cur).courses] == [world.intro, world.methods]

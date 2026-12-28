@@ -284,7 +284,8 @@ def test_module_exam_draft_can_generate_from_the_whole_module(app, client, clean
 
     seen = {}
 
-    def fake_generate(material, count, user, avoid=()):
+    def fake_generate(material, count, user, avoid=(), objective=None):
+        assert objective is None
         seen["text"] = generate.lesson_text(material)
         return [generate.Question("Q?", {k: k for k in generate.LETTERS}, ["A"], "because")]
     monkeypatch.setattr("routes.quiz_authoring._generate", fake_generate)
