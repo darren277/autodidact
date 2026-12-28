@@ -1,0 +1,99 @@
+{
+  "format": "autodidact.curriculum",
+  "version": 1,
+  "source": {
+    "name": "learn-this-codebase",
+    "instance": "autodidact/module-prerequisite-tests"
+  },
+  "curriculum": {
+    "key": "route",
+    "title": "Autodidact contributor path",
+    "courses": [
+      "prereqs"
+    ]
+  },
+  "courses": [
+    {
+      "key": "prereqs",
+      "title": "Protect prerequisite edits",
+      "modules": [
+        {
+          "key": "module-edits",
+          "title": "From form input to regression test",
+          "lessons": [
+            {
+              "key": "form",
+              "title": "From a form to a graph",
+              "estimated_minutes": 20,
+              "prerequisites": [],
+              "content": "Maps (ID 2) currently requires Intro (ID 1). Its form submits prerequisites[] values '2', '3' and 'oops'. ID 3 is an independent module. Which IDs reach set_prerequisites as replacements, and why? Rate your confidence low, medium or high.\n\nAfter predicting, read routes/views/modules.py from edit_module_route into _set_prerequisites_from_form. Track three representations on paper: submitted strings, integer IDs and Module objects. The query resolves existing rows. The helper then removes the current object before calling the graph layer. The graph layer receives objects, without any form context.",
+              "exercises": "Spend 5 minutes predicting, 10 tracing and 5 checking. Now submit only 'missing' and '999', where 999 has no row. Does the helper skip the graph call? Explain what happens to Intro and cite the line that decides it.",
+              "objectives": [
+                {
+                  "key": "form-goal",
+                  "statement": "Explain how submitted form values become replacement edges.",
+                  "blooms_level": "understand",
+                  "acceptance_criteria": "Correctly predict both calls and the resulting prerequisite lists. Identify where invalid input, missing rows and self-selection are filtered."
+                }
+              ]
+            },
+            {
+              "key": "cycle",
+              "title": "Which way does an edge point?",
+              "estimated_minutes": 25,
+              "prerequisites": [
+                "form"
+              ],
+              "content": "B requires A, C requires B. Predict the result of adding C as a prerequisite of A. Which object will the search visit first?\n\nIn lib/edu/graph.py, read add_prerequisite and _reaches. Draw each arrow from dependent to prerequisite. Follow the proposed prerequisite back through its own requirements, looking for the dependent. Distinguish an existing edge from a path through intermediate nodes.",
+              "exercises": "Spend 10 minutes tracing and 10 comparing with test_add_prerequisite_refuses_cycles_and_self in tests/test_curriculum.py. In the last 5 minutes start over with the same chain. Contrast adding A to C's requirements twice with making B require itself. Give each final list and the branch taken.",
+              "objectives": [
+                {
+                  "key": "cycle-goal",
+                  "statement": "Trace cycle detection and duplicate handling.",
+                  "blooms_level": "analyze",
+                  "acceptance_criteria": "Independently identify the start and target, enumerate the chain, and distinguish a duplicate, a transitive prerequisite and a self-loop."
+                }
+              ]
+            },
+            {
+              "key": "rollback",
+              "title": "Inspect a failed replacement",
+              "estimated_minutes": 25,
+              "prerequisites": [
+                "cycle"
+              ],
+              "content": "D requires A. E requires D. Predict the state of D if set_prerequisites(D, [B, E]) runs with B independent. What would a caller observe if it caught the exception?\n\nRead set_prerequisites in lib/edu/graph.py. Track the saved list, the active list and any exception after each candidate. Compare this in-memory recovery with the separate database work in create_module_route in routes/views/modules.py.",
+              "exercises": "Use 10 minutes for the trace and 10 to inspect test_set_prerequisites_is_all_or_nothing in tests/test_curriculum.py. Imagine an alternative handler that always clears the list and re-raises. In 5 minutes explain whether that test detects the change and contrast it with a successful replacement by [B].",
+              "objectives": [
+                {
+                  "key": "rollback-goal",
+                  "statement": "Find a gap in a test by reasoning about a faulty implementation.",
+                  "blooms_level": "evaluate",
+                  "acceptance_criteria": "Explain the state after each candidate and why an initially empty list can hide a defective recovery. Distinguish a successful replacement from appending."
+                }
+              ]
+            },
+            {
+              "key": "contribution",
+              "title": "Contribute one focused regression test",
+              "estimated_minutes": 50,
+              "prerequisites": [
+                "rollback"
+              ],
+              "content": "Predict which assertion would fail if a second invalid choice left the first new prerequisite attached. Build a test that detects both partial updates and loss of earlier work.\n\nUse _nodes and the graph imports in tests/test_curriculum.py. The helper creates plain Python objects with distinct IDs. Construct an initial dependency, an independent candidate and a candidate whose path back to the dependent has at least two edges. Supply the candidates directly to set_prerequisites in lib/edu/graph.py so their order is deterministic. The form query does not guarantee that order.",
+              "exercises": "Design the graph in 10 minutes. In 20 minutes draft test_failed_replacement_restores_existing_prerequisites beside the existing graph tests. Limit pytest.raises to the operation under test. In 10 minutes run the focused checks in START.md if the draft is in your checkout, or walk through them on paper. Spend 10 minutes reviewing the diff. Explain what each assertion catches if recovery clears everything or leaves a partial update. Predict how reversing the candidates changes coverage.",
+              "objectives": [
+                {
+                  "key": "contribution-goal",
+                  "statement": "Write an independent regression test for atomic replacement after partial success.",
+                  "blooms_level": "create",
+                  "acceptance_criteria": "The test uses no app fixture. It exercises a valid addition before a transitive cycle, checks the specific exception and compares the final prerequisites to the exact original sequence. Explain why both hypothetical faults fail and state whether execution was verified."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
