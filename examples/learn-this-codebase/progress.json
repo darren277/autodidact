@@ -1,0 +1,7 @@
+{
+  "instance": "autodidact/module-prerequisite-tests",
+  "revision": "b37b112",
+  "goal": "Contribute a regression test for replacing module prerequisites after a partial success.",
+  "attempts": [],
+  "next_question": "Maps (ID 2) currently requires Intro (ID 1). Its form submits prerequisites[] values '2', '3' and 'oops'. ID 3 is an independent module. Which IDs reach set_prerequisites as replacements, and why? Rate your confidence low, medium or high."
+}
