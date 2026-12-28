@@ -15,7 +15,7 @@
 
 {% block content %}
     <div class="admin-controls">
-        <div class="admin-search">
+        <div data-tour="filter" class="admin-search">
             <input type="text" id="module-search" placeholder="Search modules..." class="search-input">
             <select id="course-filter" class="filter-select">
                 <option value="">All Courses</option>
@@ -24,13 +24,13 @@
                 {% endfor %}
             </select>
         </div>
-        <a href="{{ url_for('create_module') }}" class="btn btn-primary">
+        <a data-tour="add" href="{{ url_for('create_module') }}" class="btn btn-primary">
             <i class="icon-plus"></i> Create New Module
         </a>
     </div>
 
     <div class="lessons-list">
-        <div class="lessons-header">
+        <div data-tour="results" class="lessons-header">
             <div class="col-title">Title</div>
             <div class="col-module">Course</div>
             <div class="col-order">Order</div>

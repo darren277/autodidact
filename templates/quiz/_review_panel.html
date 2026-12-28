@@ -1,7 +1,7 @@
 {# Spaced-repetition review: how many cards are due, and start buttons. Needs css/quiz.css.
    `review` is lib.quiz.schedule.summary(user). #}
 {% macro review_panel(review) %}
-<div class="quiz-review {{ 'is-due' if review.due else '' }}" id="review">
+<div class="quiz-review {{ 'is-due' if review.due else '' }}" data-tour="review" id="review">
     <div class="quiz-review-text">
         <h3>Review</h3>
         {% if review.due %}

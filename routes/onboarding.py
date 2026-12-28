@@ -21,7 +21,7 @@ def page_tour():
     tour = tours.for_page(request.endpoint, mode)
     record = db.session.get(TourProgress, (current_user.id, tour.key))
     status = record.status if record else "new"
-    return dict(**asdict(tour), status=status, step=record.step if record else None,
+    return dict(**asdict(tour), mode=mode, status=status, step=record.step if record else None,
                 invite=mode in tours.PAGES.get(request.endpoint, {}) and status == "new")
 
 

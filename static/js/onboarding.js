@@ -76,8 +76,9 @@
 
     launch.onclick = () => {
         steps = config.steps.map(step => ({
-            ...step, target: document.querySelector('[data-tour="' + step.id + '"]')
-        })).filter(step => step.target?.getClientRects().length);
+            ...step, target: [...document.querySelectorAll('[data-tour="' + step.id + '"]')]
+                .find(node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible')
+        })).filter(step => step.target);
         if (!steps.length) {
             el('status').textContent = 'This tour is unavailable in the current layout.';
             return;

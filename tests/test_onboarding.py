@@ -27,3 +27,16 @@ def test_tour_progress(app, client, clean_db):
         records = TourProgress.query.all()
         assert len(records) == 2
         assert {row.status for row in records} == {"skipped", "completed"}
+
+
+def test_contextual_tour_registry(app):
+    from lib.edu.tours import NAVIGATION, PAGES, for_page, lookup
+
+    assert PAGES.keys() <= app.view_functions.keys()
+    for endpoint, modes in PAGES.items():
+        for mode, tour in modes.items():
+            assert for_page(endpoint, mode) == lookup(tour.key, mode) == tour
+            assert len({step.id for step in tour.steps}) == len(tour.steps)
+            assert lookup(tour.key, "teacher" if mode == "student" else "student") is None
+    assert for_page("create_course", "student") == NAVIGATION["student"]
+    assert for_page("edit_course", "teacher") == for_page("create_course", "teacher")

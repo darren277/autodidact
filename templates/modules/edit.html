@@ -34,7 +34,7 @@
                 <div class="content-card">
                     <div class="form-group">
                         <label for="title" class="required">Module Title</label>
-                        <input type="text" id="title" name="title" maxlength="100" value="{{ module.title or '' }}" required
+                        <input type="text" data-tour="title" id="title" name="title" maxlength="100" value="{{ module.title or '' }}" required
                                class="form-control" placeholder="Enter module title">
                     </div>
 
@@ -83,7 +83,7 @@
                     </div>
 
                     <div class="editor-container">
-                        <div id="editor-tabs" class="editor-tabs">
+                        <div data-tour="materials" id="editor-tabs" class="editor-tabs">
                             <button type="button" class="tab-btn active" data-tab="overview">Overview</button>
                             <button type="button" class="tab-btn" data-tab="resources">Resources</button>
                             <button type="button" class="tab-btn" data-tab="assessment">Assessment</button>
@@ -169,7 +169,7 @@
             <div class="sidebar-column">
                 <div class="content-card">
                     <div class="form-actions">
-                        <button type="submit" name="action" value="save" class="btn btn-primary save-btn">
+                        <button type="submit" data-tour="save" name="action" value="save" class="btn btn-primary save-btn">
                             <i class="icon-save"></i> Save
                         </button>
                         <button type="submit" name="action" value="publish" class="btn publish-btn">
@@ -187,7 +187,7 @@
 
                     <div class="form-group">
                         <label for="course_id" class="required">Select a Course</label>
-                        <select id="course_id" name="course_id" class="form-control" required>
+                        <select data-tour="parent" id="course_id" name="course_id" class="form-control" required>
                             <option value="">-- Select a course --</option>
                             {% for course in courses %}
                                 <option value="{{ course.id }}" {% if module.course_id == course.id %}selected{% endif %}>{{ course.title or '' }}</option>

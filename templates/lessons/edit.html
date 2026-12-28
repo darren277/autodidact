@@ -34,7 +34,7 @@
                 <div class="content-card">
                     <div class="form-group">
                         <label for="title" class="required">Lesson Title</label>
-                        <input type="text" id="title" name="title" maxlength="100" value="{{ lesson.title or '' }}" required
+                        <input type="text" data-tour="title" id="title" name="title" maxlength="100" value="{{ lesson.title or '' }}" required
                                class="form-control" placeholder="Enter lesson title">
                     </div>
 
@@ -82,13 +82,13 @@
 
                     {% if lesson.id and session.get('user', {}).get('mode') == 'teacher' %}
                     <div class="form-group">
-                        <button type="button" id="save-lesson-content" class="btn-outline-small"
+                        <button type="button" data-tour="partial" id="save-lesson-content" class="btn-outline-small"
                                 data-url="{{ url_for('save_lesson_content', lesson_id=lesson.id) }}">Save lesson content</button>
                         <span role="status" id="content-status">Saves Main Content, Examples and Exercises only.</span>
                     </div>
                     {% endif %}
                     <div class="editor-container">
-                        <div id="editor-tabs" class="editor-tabs">
+                        <div data-tour="materials" id="editor-tabs" class="editor-tabs">
                             <button type="button" class="tab-btn active" data-tab="content">Main Content</button>
                             <button type="button" class="tab-btn" data-tab="examples">Examples</button>
                             <button type="button" class="tab-btn" data-tab="exercises">Exercises</button>
@@ -179,7 +179,7 @@
                 <div class="content-card">
                     <div class="form-actions">
                         {% if user and user.mode == 'teacher' %}
-                            <button type="submit" name="action" value="save" class="btn btn-primary save-btn">
+                            <button type="submit" data-tour="save" name="action" value="save" class="btn btn-primary save-btn">
                                 <i class="icon-save"></i> Save
                             </button>
                             <button type="submit" name="action" value="publish" class="btn publish-btn">
@@ -202,7 +202,7 @@
 
                     <div class="form-group">
                         <label for="module_id" class="required">Module</label>
-                        <select id="module_id" name="module_id" class="form-control select" required>
+                        <select data-tour="parent" id="module_id" name="module_id" class="form-control select" required>
                             <option value="">Select a module</option>
                             {% for module in modules %}
                                 <option value="{{ module.id }}"

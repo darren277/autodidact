@@ -18,7 +18,7 @@
         {% endif %}
     </p>
     {% if count %}
-    <div class="quiz-start">
+    <div data-tour="start" class="quiz-start">
         {% for mode, label in {'buttons': 'Multiple choice', 'textbox': 'Type the answer'}.items() %}
         <form method="post" action="{{ url_for('quiz.start', slug=deck.slug) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -28,6 +28,6 @@
         {% endfor %}
     </div>
     {% endif %}
-    {% if edit_url %}<p class="quiz-edit-link"><a href="{{ edit_url }}">{{ 'Review draft' if deck.is_draft else 'Edit questions' }}</a></p>{% endif %}
+    {% if edit_url %}<p data-tour="review-draft" class="quiz-edit-link"><a href="{{ edit_url }}">{{ 'Review draft' if deck.is_draft else 'Edit questions' }}</a></p>{% endif %}
 </div>
 {% endmacro %}

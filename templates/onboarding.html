@@ -1,5 +1,11 @@
 <div id="tour-tools" class="{{ 'tour-invite' if tour.invite else '' }}" hidden>
-    <span id="tour-welcome" {% if not tour.invite %}hidden{% endif %}>New to {{ user.mode }} mode? Take a quick look around.</span>
+    <span id="tour-welcome" {% if not tour.invite %}hidden{% endif %}>
+        {% if request.endpoint == 'dashboard' %}
+            New to {{ tour.mode }} mode? Take a quick look around.
+        {% else %}
+            {{ tour.name }} &middot; {{ tour.mode | capitalize }} tour
+        {% endif %}
+    </span>
     <button type="button" id="tour-launch" aria-haspopup="dialog">Start tour</button>
     <button type="button" id="tour-dismiss" {% if not tour.invite %}hidden{% endif %}>Skip tour</button>
     <span id="tour-status" role="status"></span>

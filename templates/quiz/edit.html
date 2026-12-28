@@ -20,7 +20,7 @@
 {% block content %}
 {{ draft_dialog('question') }}
 <div class="quiz-page quiz-edit">
-    <div class="quiz-edit-status">
+    <div data-tour="status" class="quiz-edit-status">
         <span class="quiz-badge {{ 'draft' if deck.is_draft }}">{{ 'Draft: only you can see it' if deck.is_draft else 'Published' }}</span>
         {% if deck.lesson %}
         <span class="quiz-meta">From <a href="{{ url_for('view_lesson', lesson_id=deck.lesson.id) }}">{{ deck.lesson.title }}</a></span>
@@ -35,13 +35,13 @@
         <form method="post" action="{{ url_for('quiz.start', slug=deck.slug) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="mode" value="buttons">
-            <button type="submit" class="btn btn-outline">Try it</button>
+            <button type="submit" data-tour="try" class="btn btn-outline">Try it</button>
         </form>
         {% endif %}
         {% if deck.is_draft %}
         <form method="post" action="{{ url_for('quiz_authoring.publish', slug=deck.slug) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn btn-primary" {{ 'disabled' if not cards }}>Publish</button>
+            <button type="submit" data-tour="publish" class="btn btn-primary" {{ 'disabled' if not cards }}>Publish</button>
         </form>
         <form method="post" action="{{ url_for('quiz_authoring.delete', slug=deck.slug) }}"
               data-confirm="Delete this draft and all its questions?">
@@ -57,7 +57,7 @@
         lesson be able to answer it? Fix or remove what isn't, then publish.</p>
     {% endif %}
 
-    <form class="quiz-card quiz-edit-deck" method="post" action="{{ url_for('quiz_authoring.update_deck', slug=deck.slug) }}">
+    <form data-tour="details" class="quiz-card quiz-edit-deck" method="post" action="{{ url_for('quiz_authoring.update_deck', slug=deck.slug) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>Name <input type="text" name="name" value="{{ deck.name }}" maxlength="200" required></label>
         <label>Description <textarea name="description" rows="2">{{ deck.description }}</textarea></label>
@@ -79,7 +79,7 @@
             <label class="quiz-edit-label">Question
                 <textarea name="question" rows="2" required>{{ card.front }}</textarea>
             </label>
-            <div class="quiz-edit-options">
+            <div data-tour="options" class="quiz-edit-options">
                 {% for k in letters %}
                 <div class="quiz-edit-option">
                     <label class="quiz-edit-correct" title="Correct answer">
@@ -96,7 +96,7 @@
             </label>
             {% if deck.kind == 'questions' and (deck.lesson or deck.module) %}
             <input type="hidden" name="replace_card" value="0">
-            <div class="item-drafts">
+            <div data-tour="help" class="item-drafts">
                 {% for action, label in [('replace', 'Replace question'), ('distractors', 'Draft distractors'), ('explanation', 'Draft explanation')] %}
                 <button type="button" class="magic-field" data-action="{{ action }}"
                         data-url="{{ url_for('quiz_authoring.suggest_card', slug=deck.slug, card_id=card.id) }}">&#10022; {{ label }}</button>

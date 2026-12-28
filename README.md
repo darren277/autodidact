@@ -139,8 +139,21 @@ student and teacher mode. Choose **Start tour** to explore navigation, or
 step. Use **Resume tour** or **Replay tour** at the top of the page. Left and
 right arrows navigate steps, and Tab moves between controls.
 
-Tour definitions live in `lib/edu/tours.py`. Register a walkthrough under
-`PAGES[flask_endpoint][mode]` with a unique versioned key and a stable step ID
+The dashboard tours introduce the tools for each mode. Contextual invitations
+then appear on the pages you visit. Students can explore curricula, course and
+module navigation, lesson notes and alternate views, the assistant, completion,
+practice, spaced review and quiz attempts. Teachers can walk through editors,
+curriculum sequencing, objectives, lesson preview and quiz generation, review
+and publication. Both modes include Settings and Calendar. Each walkthrough
+only highlights controls. It never submits a form, starts a sync, generates
+content or answers a quiz question.
+
+Create and edit routes for the same editor share a checkpoint. Progress is
+specific to the workflow and mode, so opening another lesson does not restart
+a completed lesson tour.
+
+Tour definitions live in `lib/edu/tours.py`. Use `register`, `student` or
+`teacher` with Flask endpoints, a title and a stable step ID
 for each matching `data-tour` attribute. Missing or hidden anchors are skipped.
 Pages without a dedicated tour reuse the navigation tour. The native dialog
 and local assets require no CDN. Progress is stored per account and tour key

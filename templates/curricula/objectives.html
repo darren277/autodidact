@@ -84,7 +84,7 @@
     <p class="curricula-empty">No objectives for this lesson yet.</p>
     {% endfor %}
 
-    <h2>Add an objective</h2>
+    <h2 data-tour="add">Add an objective</h2>
     <form method="post" action="{{ url_for('curricula.add_objective', lesson_id=lesson.id) }}" class="objective-card objective-form" id="add">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {{ objective_fields(None) }}
@@ -92,7 +92,7 @@
     </form>
 
     <h2>Suggestions</h2>
-    <form method="post" action="{{ url_for('curricula.suggest', lesson_id=lesson.id) }}" class="objective-card suggest-form">
+    <form method="post" action="{{ url_for('curricula.suggest', lesson_id=lesson.id) }}" data-tour="suggest" class="objective-card suggest-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <p class="curricula-meta">Drafts written from this lesson's content with your OpenAI key. Check each one before adding it.</p>
         <div class="objective-row">

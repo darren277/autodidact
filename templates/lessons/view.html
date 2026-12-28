@@ -25,7 +25,7 @@
     {% if preview %}
     <div class="preview-banner" role="status">
         <div>
-            <strong>Preview</strong>: this is the lesson as students see it. Progress, notes and the
+            <strong data-tour="preview">Preview</strong>: this is the lesson as students see it. Progress, notes and the
             assistant are read-only here.
             <span class="preview-status {{ 'published' if lesson.published else 'draft' }}">
                 {{ 'Published' if lesson.published else 'Draft: not visible to students yet' }}
@@ -48,14 +48,14 @@
                     {% if lesson.overview %}<p>{{ lesson.overview }}</p>{% endif %}
                     
                     {% if user and user.mode == 'teacher' %}
-                        <div class="teacher-actions">
+                        <div data-tour="lesson-actions" class="teacher-actions">
                             <a href="{{ url_for('edit_lesson', lesson_id=lesson.id) }}" class="btn btn-primary">
                                 <i class="icon-edit"></i> Edit Lesson
                             </a>
                             <a href="{{ url_for('preview_lesson', lesson_id=lesson.id) }}" class="btn btn-outline">
                                 <i class="icon-eye"></i> Preview
                             </a>
-                            <a href="{{ url_for('curricula.objectives', lesson_id=lesson.id) }}" class="btn btn-outline">
+                            <a data-tour="objectives" href="{{ url_for('curricula.objectives', lesson_id=lesson.id) }}" class="btn btn-outline">
                                 Objectives
                             </a>
                             <button type="button" class="btn btn-outline" id="duplicate-lesson">
@@ -110,7 +110,7 @@
                         </div>
                     </div>
 
-                    <button type="button" class="btn-progress" data-action="mark-complete"
+                    <button type="button" class="btn-progress" data-tour="complete" data-action="mark-complete"
                             {% if user_progress.completed or preview %}disabled{% endif %}>
                         {% if user_progress.completed %}
                             <i class="icon-check"></i> Completed
@@ -122,7 +122,7 @@
             </div>
             {% endif %}
 
-            <div class="lesson-tabs">
+            <div data-tour="tabs" class="lesson-tabs">
                 <button type="button" class="tab-button active" data-tab="content">Lesson Content</button>
                 <button type="button" class="tab-button" data-tab="examples">Examples</button>
                 <button type="button" class="tab-button" data-tab="exercises">Exercises</button>
@@ -251,7 +251,7 @@
                     </div>
                     
                     <div class="dashboard-card">
-                        <h3>Create Quiz</h3>
+                        <h3 data-tour="create-quiz">Create Quiz</h3>
                         <p class="lesson-quiz-meta">A model writes multiple-choice questions from this lesson into a
                             draft that only you see. Review and edit them, then publish.</p>
                         {% if user.has_api_key %}
@@ -414,14 +414,14 @@
                 </div>
 
                 <div class="notes-textarea-wrapper">
-                    <textarea id="user-notes" class="notes-textarea enhanced" required {% if preview %}disabled{% endif %}>{{ user_notes }}</textarea>
+                    <textarea data-tour="notes" id="user-notes" class="notes-textarea enhanced" required {% if preview %}disabled{% endif %}>{{ user_notes }}</textarea>
                     <label for="user-notes" class="notes-label">Take notes as you learn...</label>
                 </div>
 
                 <div class="notes-status" id="notes-status"></div>
 
                 <h3>Alternative Views</h3>
-                <ul class="alternative-views-list">
+                <ul data-tour="formats" class="alternative-views-list">
                     <li><a href="#" class="view-link" data-view="cornell_notes" data-notes-id="{{ lesson.id }}">View as Cornell (Paper) Notes</a></li>
                     <li><a href="#" class="view-link" data-view="digital_notebook" data-notes-id="{{ lesson.id }}">View Digital Notebook</a></li>
                     <li><a href="#" class="view-link" data-view="augmented" data-notes-id="{{ lesson.id }}">View Augmented Notes</a></li>
@@ -464,7 +464,7 @@
             {% if lesson_decks %}
             <div class="sidebar-card quiz-lesson-card">
                 <div class="card-header">
-                    <h3 class="sidebar-title">Quiz yourself</h3>
+                    <h3 data-tour="quiz" class="sidebar-title">Quiz yourself</h3>
                 </div>
                 {% for deck in lesson_decks %}
                 {% set h = deck_history.get(deck.id) %}
@@ -492,7 +492,7 @@
 
             <div class="sidebar-card chat-card">
                 <div class="card-header">
-                    <h3 class="sidebar-title">Learning Assistant</h3>
+                    <h3 data-tour="assistant" class="sidebar-title">Learning Assistant</h3>
                     {% if not preview %}
                     <button type="button" id="clear-chat" class="btn-small btn-outline" title="Clear chat history">Clear</button>
                     {% endif %}

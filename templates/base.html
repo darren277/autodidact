@@ -89,7 +89,7 @@
             {% block breadcrumb %}{% endblock %}
         </div>
 
-        <h1 class="page-title">{% block page_title %}Welcome to the Learning Platform{% endblock %}</h1>
+        <h1 class="page-title" data-tour="page-title">{% block page_title %}Welcome to the Learning Platform{% endblock %}</h1>
 
         {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}

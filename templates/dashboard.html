@@ -20,7 +20,7 @@
     
     <div class="dashboard-summary">
         <div class="summary-card">
-            <h3>Your Progress</h3>
+            <h3 data-tour="progress">Your Progress</h3>
             <div class="progress-bar">
                 <div class="progress" style="width: {{ progress_summary.completion_percentage|default(0) }}%;">{{ progress_summary.completion_percentage|default(0) }}%</div>
             </div>
@@ -28,7 +28,7 @@
         </div>
 
         <div class="summary-card">
-            <h3>Next Session</h3>
+            <h3 data-tour="next-session">Next Session</h3>
             {% if next_session %}
                 <p>{{ next_session.lesson_title }}: {{ next_session.module_title }}</p>
                 <p><strong>Last accessed:</strong> 
@@ -92,7 +92,7 @@
     <div class="recommendations">
         {% if user.mode == 'teacher' %}
         <div class="recommendation-card">
-            <h3>Create New Course</h3>
+            <h3 data-tour="build">Create New Course</h3>
             <p>Start building a complete educational course with multiple modules</p>
             <a href="{{ url_for('create_course') }}" class="btn">Create Course</a>
         </div>

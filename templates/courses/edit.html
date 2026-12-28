@@ -34,7 +34,7 @@
                 <div class="content-card">
                     <div class="form-group">
                         <label for="title" class="required">Course Title</label>
-                        <input type="text" id="title" name="title" maxlength="100" value="{{ course.title or '' }}" required
+                        <input type="text" data-tour="title" id="title" name="title" maxlength="100" value="{{ course.title or '' }}" required
                                class="form-control" placeholder="Enter course title">
                     </div>
 
@@ -110,7 +110,7 @@
                     </div>
                     <div class="form-group">
                         <label for="prerequisite_courses">Prerequisite Courses</label>
-                        <select id="prerequisite_courses" name="prerequisite_courses[]" multiple class="form-control select-multiple">
+                        <select data-tour="requirements" id="prerequisite_courses" name="prerequisite_courses[]" multiple class="form-control select-multiple">
                             {% for other in other_courses %}
                                 <option value="{{ other.id }}" {% if other in course.prerequisites %}selected{% endif %}>
                                     {% if other.code %}{{ other.code }} · {% endif %}{{ other.title or '' }}
@@ -180,7 +180,7 @@
 
         <!-- Form Actions -->
         <div class="form-actions">
-            <div class="action-buttons">
+            <div data-tour="save" class="action-buttons">
                 <button type="submit" class="btn btn-primary">
                     {% if course.id %}Update Course{% else %}Create Course{% endif %}
                 </button>

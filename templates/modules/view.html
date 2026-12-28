@@ -40,7 +40,7 @@
                         </div>
                         
                         <div class="module-actions">
-                            <a href="{{ url_for('edit_module', module_id=module.id) }}" class="btn btn-primary">
+                            <a data-tour="module-edit" href="{{ url_for('edit_module', module_id=module.id) }}" class="btn btn-primary">
                                 <i class="icon-edit"></i> Edit Module
                             </a>
                             <a href="{{ url_for('list_modules') }}" class="btn-outline">
@@ -91,7 +91,7 @@
                 <div class="content-tabs">
                     <div class="tab-buttons">
                         <button type="button" class="tab-btn active" data-tab="overview">Overview</button>
-                        <button type="button" class="tab-btn" data-tab="resources">Resources</button>
+                        <button type="button" class="tab-btn" data-tour="materials" data-tab="resources">Resources</button>
                         <button type="button" class="tab-btn" data-tab="assessment">Assessment</button>
                     </div>
 
@@ -122,7 +122,7 @@
             <!-- Module Lessons -->
             <div class="content-card">
                 <div class="section-header">
-                    <h2>Module Lessons</h2>
+                    <h2 data-tour="lessons">Module Lessons</h2>
                     {% if not user or user.mode != 'teacher' %}
                         <a href="{{ url_for('list_lessons') }}" class="btn btn-outline">
                             <i class="icon-list"></i> View All Lessons
@@ -153,7 +153,7 @@
                         {% else %}
                             <div class="empty-lessons">
                                 <p>No lessons added to this module yet.</p>
-                                <a href="{{ url_for('create_lesson') }}?module_id={{ module.id }}" class="btn btn-primary">
+                                <a data-tour="add-lesson" href="{{ url_for('create_lesson') }}?module_id={{ module.id }}" class="btn btn-primary">
                                     <i class="icon-plus"></i> Add First Lesson
                                 </a>
                             </div>
@@ -339,7 +339,7 @@
                     <a href="{{ url_for('edit_module', module_id=module.id) }}" class="btn btn-primary full-width">
                         <i class="icon-edit"></i> Edit Module
                     </a>
-                    <a href="{{ url_for('create_lesson') }}?module_id={{ module.id }}" class="btn-outline full-width">
+                    <a data-tour="add-lesson" href="{{ url_for('create_lesson') }}?module_id={{ module.id }}" class="btn-outline full-width">
                         <i class="icon-plus"></i> Add Lesson
                     </a>
                     <a href="{{ url_for('list_modules') }}" class="btn-outline full-width">

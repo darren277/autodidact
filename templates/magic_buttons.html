@@ -30,7 +30,7 @@
 
 {% macro draft_bar(kind) %}
         {% if user.mode == 'teacher' %}
-        <div class="magic-bar">
+        <div data-tour="draft" class="magic-bar">
             <button type="button" class="magic-primary" id="draft-{{ kind }}" aria-haspopup="dialog">
                 <span aria-hidden="true">&#10022;</span> Draft {{ kind }}
             </button>

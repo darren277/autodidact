@@ -27,20 +27,20 @@
           action="{{ url_for('curricula.edit', curriculum_id=curriculum.id) if curriculum.id else url_for('curricula.create') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {{ draft_bar('curriculum') }}
-        <label>Title <input type="text" name="title" value="{{ curriculum.title or '' }}" maxlength="200" required class="form-control"></label>
+        <label>Title <input type="text" data-tour="title" name="title" value="{{ curriculum.title or '' }}" maxlength="200" required class="form-control"></label>
         <div class="magic-heading">
             <label for="curriculum-description">Description</label>
             {{ magic('description', 'summary') }}
         </div>
         <textarea id="curriculum-description" name="description" rows="3" class="form-control">{{ curriculum.description or '' }}</textarea>
-        <label class="inline"><input type="checkbox" name="published" {% if curriculum.published %}checked{% endif %}>
+        <label data-tour="published" class="inline"><input type="checkbox" name="published" {% if curriculum.published %}checked{% endif %}>
             Published (everyone can see it; otherwise only you)</label>
 
         <div class="magic-heading">
-            <h2>Courses</h2>
+            <h2 data-tour="selection">Courses</h2>
             {% if courses %}
             <button type="button" class="magic-field" data-draft="courses" aria-haspopup="dialog">&#10022; Suggest courses</button>
-            <button type="button" class="btn-outline-small" id="sequence-courses" aria-haspopup="dialog">Order by prerequisites</button>
+            <button type="button" class="btn-outline-small" data-tour="sequence" id="sequence-courses" aria-haspopup="dialog">Order by prerequisites</button>
             {% endif %}
         </div>
         <p class="curricula-meta">Tick the courses in this curriculum and number them in the order to take them.

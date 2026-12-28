@@ -20,7 +20,7 @@
      data-card-url="{{ url_for('quiz.current_card', attempt_id=attempt.id) }}"
      data-answer-url="{{ url_for('quiz.answer', attempt_id=attempt.id) }}">
 
-    <div class="quiz-progress">
+    <div data-tour="score" class="quiz-progress">
         <div class="quiz-bar" title="Deck completion"><div class="quiz-bar-fill" id="completion-bar"></div></div>
         <div class="quiz-counts">
             <span>{{ mode_label }}</span>
@@ -31,7 +31,7 @@
     </div>
 
     <div class="quiz-card" id="card">
-        <div class="quiz-question" id="question" aria-live="polite">Loading...</div>
+        <div class="quiz-question" data-tour="question" id="question" aria-live="polite">Loading...</div>
         <div class="quiz-options" id="options"></div>
 
         {% if attempt.mode == 'textbox' %}

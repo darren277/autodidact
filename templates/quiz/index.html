@@ -25,7 +25,7 @@
     {{ review_panel(review) }}
 
     {% if unfinished %}
-    <h2>Continue</h2>
+    <h2 data-tour="continue">Continue</h2>
     <div class="quiz-unfinished">
         {% for attempt in unfinished %}
         <a class="quiz-continue" href="{{ url_for('quiz.run', attempt_id=attempt.id) }}">
@@ -36,7 +36,7 @@
     </div>
     {% endif %}
 
-    <h2>Decks</h2>
+    <div data-tour="decks"><h2>Decks</h2></div>
     {% if decks %}
     <div class="quiz-decks">
         {% for deck in decks %}
